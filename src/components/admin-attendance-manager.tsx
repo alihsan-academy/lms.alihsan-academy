@@ -95,14 +95,11 @@ export function AdminAttendanceManager({
   const [studentAbsentMax, setStudentAbsentMax] = useState('')
   const [teacherMissedMin, setTeacherMissedMin] = useState('')
   const [teacherMissedMax, setTeacherMissedMax] = useState('')
-  const [onBreakMin, setOnBreakMin] = useState('')
-  const [onBreakMax, setOnBreakMax] = useState('')
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [rateMin, setRateMin] = useState('')
   const [rateMax, setRateMax] = useState('')
   const [thresholdFilter, setThresholdFilter] = useState<'all' | 'has_short' | 'clean'>('all')
   const [avgDurationFilter, setAvgDurationFilter] = useState<'all' | 'under_20' | 'under_30' | 'optimal_30_plus'>('all')
-  const [totalMinutesMin, setTotalMinutesMin] = useState('')
-  const [totalMinutesMax, setTotalMinutesMax] = useState('')
 
   const dateRange = getDateRange(filterType, customStart, customEnd)
 
@@ -283,9 +280,7 @@ export function AdminAttendanceManager({
       if (!inRange(summary.attendedCount, attendedMin, attendedMax)) return false
       if (!inRange(summary.studentUnavailableCount, studentAbsentMin, studentAbsentMax)) return false
       if (!inRange(summary.teacherUnavailableCount, teacherMissedMin, teacherMissedMax)) return false
-      if (!inRange(summary.breakCount, onBreakMin, onBreakMax)) return false
       if (!inRange(summary.attendanceRate, rateMin, rateMax)) return false
-      if (!inRange(summary.totalClassMinutes, totalMinutesMin, totalMinutesMax)) return false
 
       // Below 20m Threshold Filter
       if (thresholdFilter === 'has_short' && summary.underThresholdCount === 0) return false
@@ -395,14 +390,12 @@ export function AdminAttendanceManager({
       if (attendedMin || attendedMax) parts.push(`Attended: ${attendedMin || '0'}–${attendedMax || '∞'}`)
       if (studentAbsentMin || studentAbsentMax) parts.push(`Stu. Absent: ${studentAbsentMin || '0'}–${studentAbsentMax || '∞'}`)
       if (teacherMissedMin || teacherMissedMax) parts.push(`Tchr. Missed: ${teacherMissedMin || '0'}–${teacherMissedMax || '∞'}`)
-      if (onBreakMin || onBreakMax) parts.push(`On Break: ${onBreakMin || '0'}–${onBreakMax || '∞'}`)
       if (rateMin || rateMax) parts.push(`Rate: ${rateMin || '0'}%–${rateMax || '100'}%`)
       if (thresholdFilter === 'has_short') parts.push('Short (<20m): Yes')
       if (thresholdFilter === 'clean') parts.push('Short (<20m): Clean (≥20m)')
       if (avgDurationFilter === 'under_20') parts.push('Avg Length: <20m')
       if (avgDurationFilter === 'under_30') parts.push('Avg Length: <30m')
       if (avgDurationFilter === 'optimal_30_plus') parts.push('Avg Length: ≥30m')
-      if (totalMinutesMin || totalMinutesMax) parts.push(`Total Time: ${totalMinutesMin || '0'}m–${totalMinutesMax || '∞'}m`)
 
       generateIntelligenceFilterPDF({
         periodLabel: dateRange.label,
@@ -1337,13 +1330,11 @@ export function AdminAttendanceManager({
                 setAttendedMin(''); setAttendedMax('')
                 setStudentAbsentMin(''); setStudentAbsentMax('')
                 setTeacherMissedMin(''); setTeacherMissedMax('')
-                setOnBreakMin(''); setOnBreakMax('')
                 setRateMin(''); setRateMax('')
                 setThresholdFilter('all')
                 setAvgDurationFilter('all')
-                setTotalMinutesMin(''); setTotalMinutesMax('')
               }}
-              className="text-xs font-bold text-muted-foreground hover:text-foreground border border-border px-3 py-1.5 rounded-lg transition-colors"
+              className="text-xs font-bold text-muted-foreground hover:text-foreground border border-border px-3 py-1.5 rounded-lg transition-colors min-h-[44px]"
             >
               Reset Filters
             </button>
@@ -1359,14 +1350,12 @@ export function AdminAttendanceManager({
                   { id: 'all', label: 'All' },
                   { id: 'ongoing', label: 'Ongoing' },
                   { id: 'break', label: 'On Break' },
-                  { id: 'stopped', label: 'Stopped (All)' },
-                  { id: 'stopped_revoked', label: 'Stopped · Revoked' },
-                  { id: 'stopped_active', label: 'Stopped · Active' },
+                  { id: 'stopped', label: 'Stopped' },
                 ].map((item) => (
                   <button
                     key={item.id}
                     onClick={() => setEnrolmentFilter(item.id as any)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-black transition-all ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-black transition-all min-h-[36px] ${
                       enrolmentFilter === item.id
                         ? 'bg-amber-500 text-white'
                         : 'bg-white border border-border text-muted-foreground hover:text-foreground'
@@ -1392,7 +1381,7 @@ export function AdminAttendanceManager({
                   <button
                     key={item.id}
                     onClick={() => setThresholdFilter(item.id as any)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-black transition-all ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-black transition-all min-h-[36px] ${
                       thresholdFilter === item.id
                         ? 'bg-rose-600 text-white shadow-xs'
                         : 'bg-white border border-rose-200 text-rose-800 hover:bg-rose-100/50'
@@ -1419,7 +1408,7 @@ export function AdminAttendanceManager({
                   <button
                     key={item.id}
                     onClick={() => setAvgDurationFilter(item.id as any)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-black transition-all ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-black transition-all min-h-[36px] ${
                       avgDurationFilter === item.id
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : 'bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100/50'
@@ -1428,28 +1417,6 @@ export function AdminAttendanceManager({
                     {item.label}
                   </button>
                 ))}
-              </div>
-            </div>
-
-            {/* Total Class Time (Minutes) */}
-            <div className="bg-teal-50/70 rounded-2xl p-4 space-y-2 border border-teal-200">
-              <label className="text-[11px] font-black uppercase text-teal-700 tracking-wide flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-teal-600" /> Total Class Time (Minutes)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number" min="0" placeholder="Min mins (e.g. 60)"
-                  value={totalMinutesMin}
-                  onChange={(e) => setTotalMinutesMin(e.target.value)}
-                  className="w-full border border-teal-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-teal-300"
-                />
-                <span className="text-xs text-muted-foreground font-bold">—</span>
-                <input
-                  type="number" min="0" placeholder="Max mins"
-                  value={totalMinutesMax}
-                  onChange={(e) => setTotalMinutesMax(e.target.value)}
-                  className="w-full border border-teal-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-teal-300"
-                />
               </div>
             </div>
 
@@ -1463,80 +1430,14 @@ export function AdminAttendanceManager({
                   type="number" min="0" placeholder="Min"
                   value={attendedMin}
                   onChange={(e) => setAttendedMin(e.target.value)}
-                  className="w-full border border-green-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-green-300"
+                  className="w-full min-h-[44px] border border-green-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-green-300"
                 />
                 <span className="text-xs text-muted-foreground font-bold">—</span>
                 <input
                   type="number" min="0" placeholder="Max"
                   value={attendedMax}
                   onChange={(e) => setAttendedMax(e.target.value)}
-                  className="w-full border border-green-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-green-300"
-                />
-              </div>
-            </div>
-
-            {/* Student Absent */}
-            <div className="bg-orange-50 rounded-2xl p-4 space-y-2 border border-orange-200">
-              <label className="text-[11px] font-black uppercase text-orange-700 tracking-wide flex items-center gap-1">
-                <AlertCircle className="h-3.5 w-3.5" /> Student Absent (Unavailable)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number" min="0" placeholder="Min"
-                  value={studentAbsentMin}
-                  onChange={(e) => setStudentAbsentMin(e.target.value)}
-                  className="w-full border border-orange-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-orange-300"
-                />
-                <span className="text-xs text-muted-foreground font-bold">—</span>
-                <input
-                  type="number" min="0" placeholder="Max"
-                  value={studentAbsentMax}
-                  onChange={(e) => setStudentAbsentMax(e.target.value)}
-                  className="w-full border border-orange-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-orange-300"
-                />
-              </div>
-            </div>
-
-            {/* Teacher Missed */}
-            <div className="bg-red-50 rounded-2xl p-4 space-y-2 border border-red-200">
-              <label className="text-[11px] font-black uppercase text-red-700 tracking-wide flex items-center gap-1">
-                <XCircle className="h-3.5 w-3.5" /> Teacher Missed (Unavailable)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number" min="0" placeholder="Min"
-                  value={teacherMissedMin}
-                  onChange={(e) => setTeacherMissedMin(e.target.value)}
-                  className="w-full border border-red-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-red-300"
-                />
-                <span className="text-xs text-muted-foreground font-bold">—</span>
-                <input
-                  type="number" min="0" placeholder="Max"
-                  value={teacherMissedMax}
-                  onChange={(e) => setTeacherMissedMax(e.target.value)}
-                  className="w-full border border-red-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-red-300"
-                />
-              </div>
-            </div>
-
-            {/* On Break */}
-            <div className="bg-yellow-50 rounded-2xl p-4 space-y-2 border border-yellow-200">
-              <label className="text-[11px] font-black uppercase text-yellow-700 tracking-wide flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" /> On Break (Approved Leave)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number" min="0" placeholder="Min"
-                  value={onBreakMin}
-                  onChange={(e) => setOnBreakMin(e.target.value)}
-                  className="w-full border border-yellow-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-yellow-300"
-                />
-                <span className="text-xs text-muted-foreground font-bold">—</span>
-                <input
-                  type="number" min="0" placeholder="Max"
-                  value={onBreakMax}
-                  onChange={(e) => setOnBreakMax(e.target.value)}
-                  className="w-full border border-yellow-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-yellow-300"
+                  className="w-full min-h-[44px] border border-green-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-green-300"
                 />
               </div>
             </div>
@@ -1551,17 +1452,80 @@ export function AdminAttendanceManager({
                   type="number" min="0" max="100" placeholder="Min %"
                   value={rateMin}
                   onChange={(e) => setRateMin(e.target.value)}
-                  className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-blue-300"
+                  className="w-full min-h-[44px] border border-blue-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
                 <span className="text-xs text-muted-foreground font-bold">—</span>
                 <input
                   type="number" min="0" max="100" placeholder="Max %"
                   value={rateMax}
                   onChange={(e) => setRateMax(e.target.value)}
-                  className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-blue-300"
+                  className="w-full min-h-[44px] border border-blue-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
               </div>
             </div>
+          </div>
+
+          {/* Optional Advanced Filters Toggle */}
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-border bg-muted/40 hover:bg-muted text-xs font-bold text-foreground inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <span>{showAdvancedFilters ? 'Hide Advanced Filters' : 'Advanced Filters'}</span>
+              {(studentAbsentMin || studentAbsentMax || teacherMissedMin || teacherMissedMax) && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">Active</span>
+              )}
+              <ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showAdvancedFilters && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Student Absent */}
+                <div className="bg-orange-50 rounded-2xl p-4 space-y-2 border border-orange-200">
+                  <label className="text-[11px] font-black uppercase text-orange-700 tracking-wide flex items-center gap-1">
+                    <AlertCircle className="h-3.5 w-3.5" /> Student Absent (Unavailable)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number" min="0" placeholder="Min"
+                      value={studentAbsentMin}
+                      onChange={(e) => setStudentAbsentMin(e.target.value)}
+                      className="w-full min-h-[44px] border border-orange-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-orange-300"
+                    />
+                    <span className="text-xs text-muted-foreground font-bold">—</span>
+                    <input
+                      type="number" min="0" placeholder="Max"
+                      value={studentAbsentMax}
+                      onChange={(e) => setStudentAbsentMax(e.target.value)}
+                      className="w-full min-h-[44px] border border-orange-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-orange-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Teacher Missed */}
+                <div className="bg-red-50 rounded-2xl p-4 space-y-2 border border-red-200">
+                  <label className="text-[11px] font-black uppercase text-red-700 tracking-wide flex items-center gap-1">
+                    <XCircle className="h-3.5 w-3.5" /> Teacher Missed (Unavailable)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number" min="0" placeholder="Min"
+                      value={teacherMissedMin}
+                      onChange={(e) => setTeacherMissedMin(e.target.value)}
+                      className="w-full min-h-[44px] border border-red-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-red-300"
+                    />
+                    <span className="text-xs text-muted-foreground font-bold">—</span>
+                    <input
+                      type="number" min="0" placeholder="Max"
+                      value={teacherMissedMax}
+                      onChange={(e) => setTeacherMissedMax(e.target.value)}
+                      className="w-full min-h-[44px] border border-red-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-red-300"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Results Summary Bar */}
