@@ -150,9 +150,29 @@ export async function GET(request: Request) {
       }
     })
 
+    const enrichedTeachers = (teachers || []).map((t: any) => {
+      const meta = authMetaMap.get(t.id) || {}
+      const tpList = t.teacher_profiles || []
+      const tp = tpList[0] || {}
+      const resolvedRating = tp.rating ?? meta.rating ?? null
+      const resolvedRemarks = tp.remarks ?? tp.remark ?? meta.remarks ?? meta.remark ?? ''
+
+      return {
+        ...t,
+        rating: resolvedRating,
+        remarks: resolvedRemarks,
+        teacher_profiles: tpList.map((p: any) => ({
+          ...p,
+          rating: p.rating ?? resolvedRating,
+          remarks: p.remarks ?? p.remark ?? resolvedRemarks
+        }))
+      }
+    })
+
     return NextResponse.json({ 
+      currentUserRole: profile?.role || 'admin',
       students: enrichedStudents || [], 
-      teachers: teachers || [],
+      teachers: enrichedTeachers || [],
       allUsers: allUsers || [],
       attendance: attendance || [],
       classes: classes || []

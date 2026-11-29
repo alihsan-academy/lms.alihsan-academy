@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { LogoutButton } from '@/components/logout-button'
 import { AcademyHeader } from '@/components/academy-header'
-import { Users, GraduationCap, BookOpen, BarChart3, Loader2, UserPlus, UserMinus, ShieldAlert, CheckCircle, CheckCircle2, Search, AlertCircle, X, RefreshCw, Trash, Pencil, Save, ChevronDown, UserCheck, Clock, XCircle, Lock, Key, Calendar, Filter, Copy, Mail, ChevronLeft, ChevronRight, Menu } from 'lucide-react'
+import { Users, GraduationCap, BookOpen, BarChart3, Loader2, UserPlus, UserMinus, ShieldAlert, CheckCircle, CheckCircle2, Search, AlertCircle, X, RefreshCw, Trash, Pencil, Save, ChevronDown, UserCheck, Clock, XCircle, Lock, Key, Calendar, Filter, Copy, Mail, ChevronLeft, ChevronRight, Menu, Star, MessageSquarePlus } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -105,6 +105,18 @@ export default function SuperAdminDashboard() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isEditingTeacher, setIsEditingTeacher] = useState(false)
   const [isSavingTeacher, setIsSavingTeacher] = useState(false)
+
+  // Super Admin Teacher Evaluation (Rating & Remarks) states
+  const [currentUserRole, setCurrentUserRole] = useState<string>('superadmin')
+  const [hoveredRatings, setHoveredRatings] = useState<{ [teacherId: string]: number }>({})
+  const [isUpdatingTeacherRating, setIsUpdatingTeacherRating] = useState<string | null>(null)
+  const [isRemarkModalOpen, setIsRemarkModalOpen] = useState(false)
+  const [remarkTargetTeacher, setRemarkTargetTeacher] = useState<any>(null)
+  const [remarkDraftText, setRemarkDraftText] = useState('')
+  const [remarkDraftRating, setRemarkDraftRating] = useState<number | null>(null)
+  const [isSavingRemarkModal, setIsSavingRemarkModal] = useState(false)
+
+  const isSuperAdmin = currentUserRole === 'superadmin'
 
   // Security & Password Reset states
   const [adminEmail, setAdminEmail] = useState('')
@@ -617,11 +629,106 @@ export default function SuperAdminDashboard() {
     }
   }
 
+  async function handleSaveTeacherEvaluation(
+    teacherId: string, 
+    rating?: number | null, 
+    remarks?: string | null, 
+    teacherName?: string
+  ) {
+    if (!teacherId) return
+    setIsUpdatingTeacherRating(teacherId)
+    try {
+      const headers = await getAuthHeaders()
+      const payload: any = { teacherId }
+      if (rating !== undefined) payload.rating = rating
+      if (remarks !== undefined) payload.remarks = remarks
+
+      // Optimistically update teachers state
+      setTeachers(prev => prev.map(t => {
+        if (t.id === teacherId || t.user_id === teacherId) {
+          return {
+            ...t,
+            ...(rating !== undefined ? { rating } : {}),
+            ...(remarks !== undefined ? { remarks } : {})
+          }
+        }
+        return t
+      }))
+
+      // Optimistically update selectedProfile if currently open
+      if (selectedProfile && (selectedProfile.id === teacherId || selectedProfile.user_id === teacherId)) {
+        setSelectedProfile((prev: any) => ({
+          ...prev,
+          ...(rating !== undefined ? { rating } : {}),
+          ...(remarks !== undefined ? { remarks } : {})
+        }))
+      }
+
+      const res = await fetch('/api/admin/teacher-evaluation', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update educator evaluation')
+      }
+
+      toast.success(
+        rating !== undefined && remarks !== undefined
+          ? `Evaluation saved for ${teacherName || 'educator'}`
+          : rating !== undefined
+            ? `Rating for ${teacherName || 'educator'} set to ${rating ? `${rating} ★` : 'unrated'}`
+            : `Remarks saved for ${teacherName || 'educator'}`
+      )
+    } catch (err: any) {
+      console.error('Error saving teacher evaluation:', err)
+      toast.error(err.message || 'Failed to save evaluation')
+      fetchData()
+    } finally {
+      setIsUpdatingTeacherRating(null)
+    }
+  }
+
+  const openRemarksModal = (teacher: any) => {
+    setRemarkTargetTeacher(teacher)
+    setRemarkDraftText(teacher.remarks || '')
+    setRemarkDraftRating(teacher.rating !== undefined && teacher.rating !== null ? Number(teacher.rating) : null)
+    setIsRemarkModalOpen(true)
+  }
+
+  async function handleSaveRemarkModal() {
+    if (!remarkTargetTeacher) return
+    setIsSavingRemarkModal(true)
+    try {
+      await handleSaveTeacherEvaluation(
+        remarkTargetTeacher.id,
+        remarkDraftRating,
+        remarkDraftText,
+        remarkTargetTeacher.name
+      )
+      setIsRemarkModalOpen(false)
+    } finally {
+      setIsSavingRemarkModal(false)
+    }
+  }
+
   useEffect(() => {
     fetchData()
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(async ({ data }) => {
       if (data?.user?.email) {
         setAdminEmail(data.user.email)
+        try {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', data.user.id)
+            .single()
+          if (profile?.role) {
+            setCurrentUserRole(profile.role)
+          }
+        } catch {}
       }
     })
   }, [])
@@ -767,8 +874,14 @@ export default function SuperAdminDashboard() {
           current_state: tp.current_state || tp.state || '',
           bank_name: tp.bank_name || '',
           bank_account_number: tp.bank_account_number || tp.bank_account || '',
+          rating: t.rating ?? tp.rating ?? null,
+          remarks: t.remarks ?? tp.remarks ?? '',
         }
       }) || []
+
+      if (data.currentUserRole) {
+        setCurrentUserRole(data.currentUserRole)
+      }
 
       const mappedAllUsers = data.allUsers?.map((u: any) => {
         let name = u.email;
@@ -989,7 +1102,8 @@ export default function SuperAdminDashboard() {
 
   const filteredTeachers = teachers.filter(t => 
     safeLower(t.name).includes(safeLower(searchQuery)) || 
-    safeLower(t.email).includes(safeLower(searchQuery))
+    safeLower(t.email).includes(safeLower(searchQuery)) ||
+    (isSuperAdmin && safeLower(t.remarks).includes(safeLower(searchQuery)))
   )
 
   if (isLoading && allUsers.length === 0) {
@@ -1832,14 +1946,20 @@ export default function SuperAdminDashboard() {
               </div>
 
               <AnimatedCard delay={0.1} className="p-0 overflow-hidden border-2 border-border">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[750px]">
+                <div className="overflow-x-auto w-full">
+                  <table className={`w-full text-left border-collapse ${isSuperAdmin ? 'min-w-[950px]' : 'min-w-[750px]'}`}>
                     <thead>
                       <tr className="bg-muted border-b-2 border-border">
                         <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[220px]">Teacher Name</th>
-                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[140px]">Students Count</th>
-                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[140px]">Joined Date</th>
-                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest text-right whitespace-nowrap min-w-[120px]">Actions</th>
+                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[130px]">Students Count</th>
+                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[130px]">Joined Date</th>
+                        {isSuperAdmin && (
+                          <>
+                            <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[180px]">Rating</th>
+                            <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest whitespace-nowrap min-w-[240px]">Remarks</th>
+                          </>
+                        )}
+                        <th className="p-4 text-xs font-black text-foreground uppercase tracking-widest text-right whitespace-nowrap min-w-[110px]">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y-2 divide-border">
@@ -1860,6 +1980,83 @@ export default function SuperAdminDashboard() {
                           <td className="p-4 text-xs text-muted-foreground font-bold whitespace-nowrap">
                             {format(new Date(t.created_at), "MMM d, yyyy")}
                           </td>
+                          {isSuperAdmin && (
+                            <>
+                              <td className="p-4 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <div 
+                                    className="flex items-center gap-0.5"
+                                    onMouseLeave={() => setHoveredRatings(prev => ({ ...prev, [t.id]: 0 }))}
+                                  >
+                                    {[1, 2, 3, 4, 5].map((star) => {
+                                      const activeVal = hoveredRatings[t.id] || Number(t.rating) || 0
+                                      const isFilled = star <= activeVal
+                                      return (
+                                        <button
+                                          key={star}
+                                          type="button"
+                                          disabled={isUpdatingTeacherRating === t.id}
+                                          onClick={() => {
+                                            const currentRating = Number(t.rating) || 0
+                                            const newRating = currentRating === star ? null : star
+                                            handleSaveTeacherEvaluation(t.id, newRating, undefined, t.name)
+                                          }}
+                                          onMouseEnter={() => setHoveredRatings(prev => ({ ...prev, [t.id]: star }))}
+                                          className="p-1 -m-0.5 rounded hover:bg-amber-100/60 transition-colors cursor-pointer group disabled:opacity-50"
+                                          title={`Rate ${star} star${star > 1 ? 's' : ''} (Click again to clear)`}
+                                        >
+                                          <Star 
+                                            className={`h-4 w-4 transition-all duration-150 ${
+                                              isFilled 
+                                                ? 'fill-amber-400 text-amber-500 scale-110' 
+                                                : 'text-slate-300 hover:text-amber-300 fill-transparent'
+                                            }`}
+                                          />
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                  {t.rating ? (
+                                    <span className="text-[11px] font-black text-amber-900 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded-md">
+                                      {t.rating}/5
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-muted-foreground/60 italic">
+                                      Unrated
+                                    </span>
+                                  )}
+                                  {isUpdatingTeacherRating === t.id && (
+                                    <Loader2 className="h-3 w-3 animate-spin text-amber-600 ml-1" />
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-4">
+                                {t.remarks && String(t.remarks).trim().length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openRemarksModal(t)}
+                                    className="group text-left max-w-[260px] p-1.5 rounded-lg hover:bg-muted/70 transition-all flex items-start gap-1.5 border border-transparent hover:border-border cursor-pointer"
+                                    title="Click to view or edit remark"
+                                  >
+                                    <p className="text-xs text-foreground font-medium line-clamp-2 leading-snug break-words">
+                                      {t.remarks}
+                                    </p>
+                                    <Pencil className="h-3 w-3 text-muted-foreground/60 group-hover:text-primary shrink-0 mt-0.5" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => openRemarksModal(t)}
+                                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground hover:border-primary/50 bg-white hover:bg-primary/5 px-2.5 py-1.5 rounded-lg border border-dashed border-border transition-all cursor-pointer"
+                                    title="Add administrative remarks for this educator"
+                                  >
+                                    <MessageSquarePlus className="h-3.5 w-3.5 text-primary/70" />
+                                    <span>Add Remark</span>
+                                  </button>
+                                )}
+                              </td>
+                            </>
+                          )}
                           <td className="p-4 text-right whitespace-nowrap">
                             <BouncyButton 
                               size="sm" 
@@ -1874,7 +2071,7 @@ export default function SuperAdminDashboard() {
                           </td>
                         </tr>
                       )}) : (
-                        <tr><td colSpan={4} className="p-8 text-center text-muted-foreground font-bold">No teachers found.</td></tr>
+                        <tr><td colSpan={isSuperAdmin ? 6 : 4} className="p-8 text-center text-muted-foreground font-bold">No teachers found.</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -3137,6 +3334,53 @@ export default function SuperAdminDashboard() {
                             )}
                           </div>
                         </div>
+
+                        {/* Super Admin Evaluation & Remarks */}
+                        {isSuperAdmin && (
+                          <div className="pt-2 border-t border-border">
+                            <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-1.5">
+                                  <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                                  <h5 className="font-bold text-amber-950 text-xs sm:text-sm">Super Admin Evaluation & Remarks</h5>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openRemarksModal(selectedProfile)}
+                                  className="text-xs font-bold text-amber-900 hover:text-amber-950 bg-white hover:bg-amber-100/60 px-2.5 py-1 rounded-lg border border-amber-300 shadow-2xs transition-colors cursor-pointer flex items-center gap-1"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  <span>Edit</span>
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-0.5">
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <Star
+                                      key={star}
+                                      className={`h-4 w-4 ${
+                                        star <= (Number(selectedProfile.rating) || 0)
+                                          ? 'fill-amber-400 text-amber-500'
+                                          : 'text-slate-300 fill-transparent'
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="text-xs font-black text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-200">
+                                  {selectedProfile.rating ? `${selectedProfile.rating} / 5 Stars` : 'Unrated'}
+                                </span>
+                              </div>
+                              <div className="bg-white/90 p-2.5 rounded-lg border border-amber-200/80">
+                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-0.5">Remarks</span>
+                                <p className="text-xs text-foreground font-medium whitespace-pre-wrap leading-relaxed">
+                                  {selectedProfile.remarks && String(selectedProfile.remarks).trim().length > 0
+                                    ? selectedProfile.remarks
+                                    : <span className="text-muted-foreground italic">No remarks added yet. Click &quot;Edit&quot; to add notes.</span>}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </>
                     )}
                   </>
@@ -3221,6 +3465,166 @@ export default function SuperAdminDashboard() {
                 </div>
               </div>
             </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Super Admin Educator Remarks & Rating Modal */}
+      <AnimatePresence>
+        {isRemarkModalOpen && remarkTargetTeacher && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.2 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-border flex flex-col"
+            >
+              {/* Header */}
+              <div className="p-4 sm:p-5 border-b border-border flex justify-between items-center bg-muted/30">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-200">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-foreground">
+                      Educator Evaluation & Remarks
+                    </h3>
+                    <p className="text-[11px] font-semibold text-muted-foreground">
+                      Super Admin Confidential Record
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsRemarkModalOpen(false)}
+                  className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-4 sm:p-5 space-y-4">
+                {/* Teacher Summary Identity */}
+                <div className="flex items-center gap-3 p-3 bg-muted/20 rounded-xl border border-border/60">
+                  <Avatar photoUrl={remarkTargetTeacher.profile_photo} name={remarkTargetTeacher.name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-foreground truncate">{remarkTargetTeacher.name}</h4>
+                    <p className="text-xs text-muted-foreground truncate">{remarkTargetTeacher.email}</p>
+                  </div>
+                  <span className="text-[10px] font-bold text-amber-900 bg-amber-100/70 border border-amber-300 px-2 py-0.5 rounded-full shrink-0">
+                    Super Admin Only
+                  </span>
+                </div>
+
+                {/* Rating Selector */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-foreground uppercase tracking-wider block">
+                    Star Rating (1 - 5 Stars)
+                  </Label>
+                  <div className="flex items-center gap-2 bg-muted/15 p-3 rounded-xl border border-border/50 flex-wrap sm:flex-nowrap">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setRemarkDraftRating(remarkDraftRating === star ? null : star)}
+                          className="p-1 rounded-md hover:bg-amber-100/60 transition-colors cursor-pointer"
+                          title={`Select ${star} Star${star > 1 ? 's' : ''}`}
+                        >
+                          <Star
+                            className={`h-6 w-6 transition-transform ${
+                              star <= (remarkDraftRating || 0)
+                                ? 'fill-amber-400 text-amber-500 scale-110'
+                                : 'text-slate-300 hover:text-amber-300 fill-transparent'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <div className="sm:ml-2 sm:pl-3 sm:border-l border-border flex items-center gap-2">
+                      {remarkDraftRating ? (
+                        <>
+                          <span className="text-xs font-black text-amber-800 bg-amber-50 px-2 py-1 rounded-md border border-amber-200">
+                            {remarkDraftRating} of 5 Stars
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setRemarkDraftRating(null)}
+                            className="text-[11px] font-semibold text-muted-foreground hover:text-rose-600 underline cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground font-medium italic">
+                          Click star to rate (Optional)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Remarks Textarea */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold text-foreground uppercase tracking-wider">
+                      Remarks & Observation Notes
+                    </Label>
+                    {remarkDraftText && (
+                      <button
+                        type="button"
+                        onClick={() => setRemarkDraftText('')}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Clear Text
+                      </button>
+                    )}
+                  </div>
+                  <Textarea
+                    rows={4}
+                    value={remarkDraftText}
+                    onChange={(e) => setRemarkDraftText(e.target.value)}
+                    placeholder="Add any administrative feedback, observation notes, teaching quality remarks, or reminders regarding this educator..."
+                    className="font-medium bg-muted/10 border-2 resize-none text-sm leading-relaxed"
+                  />
+                  <p className="text-[11px] text-muted-foreground font-medium">
+                    💡 These remarks and ratings are strictly confidential to Super Admins and not visible to students or teachers.
+                  </p>
+                </div>
+              </div>
+
+              {/* Footer Buttons */}
+              <div className="p-4 sm:p-5 border-t border-border flex items-center justify-end gap-2 bg-muted/20">
+                <button
+                  type="button"
+                  onClick={() => setIsRemarkModalOpen(false)}
+                  disabled={isSavingRemarkModal}
+                  className="h-10 px-4 rounded-xl border border-border bg-white hover:bg-muted text-foreground font-bold text-xs transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveRemarkModal}
+                  disabled={isSavingRemarkModal}
+                  className="h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-white font-black text-xs flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {isSavingRemarkModal ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-white" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span>Save Evaluation</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
