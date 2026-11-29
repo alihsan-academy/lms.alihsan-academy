@@ -98,8 +98,7 @@ export function AdminAttendanceManager({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [rateMin, setRateMin] = useState('')
   const [rateMax, setRateMax] = useState('')
-  const [thresholdFilter, setThresholdFilter] = useState<'all' | 'has_short' | 'clean'>('all')
-  const [avgDurationFilter, setAvgDurationFilter] = useState<'all' | 'under_20' | 'under_30' | 'optimal_30_plus'>('all')
+  const [durationFilter, setDurationFilter] = useState<'all' | 'has_short_20' | 'avg_under_30' | 'optimal_30_plus'>('all')
 
   const dateRange = getDateRange(filterType, customStart, customEnd)
 
@@ -282,17 +281,13 @@ export function AdminAttendanceManager({
       if (!inRange(summary.teacherUnavailableCount, teacherMissedMin, teacherMissedMax)) return false
       if (!inRange(summary.attendanceRate, rateMin, rateMax)) return false
 
-      // Below 20m Threshold Filter
-      if (thresholdFilter === 'has_short' && summary.underThresholdCount === 0) return false
-      if (thresholdFilter === 'clean' && summary.underThresholdCount > 0) return false
-
-      // Average Class Duration Filter
-      if (avgDurationFilter === 'under_20') {
-        if (summary.attendedCount === 0 || summary.averageClassMinutes >= 20) return false
-      } else if (avgDurationFilter === 'under_30') {
+      // Merged Class Duration & Short Classes Filter
+      if (durationFilter === 'has_short_20') {
+        if (summary.underThresholdCount === 0 && (summary.attendedCount === 0 || summary.averageClassMinutes >= 20)) return false
+      } else if (durationFilter === 'avg_under_30') {
         if (summary.attendedCount === 0 || summary.averageClassMinutes >= 30) return false
-      } else if (avgDurationFilter === 'optimal_30_plus') {
-        if (summary.attendedCount === 0 || summary.averageClassMinutes < 30) return false
+      } else if (durationFilter === 'optimal_30_plus') {
+        if (summary.attendedCount === 0 || summary.averageClassMinutes < 30 || summary.underThresholdCount > 0) return false
       }
 
       return true
@@ -391,11 +386,9 @@ export function AdminAttendanceManager({
       if (studentAbsentMin || studentAbsentMax) parts.push(`Stu. Absent: ${studentAbsentMin || '0'}–${studentAbsentMax || '∞'}`)
       if (teacherMissedMin || teacherMissedMax) parts.push(`Tchr. Missed: ${teacherMissedMin || '0'}–${teacherMissedMax || '∞'}`)
       if (rateMin || rateMax) parts.push(`Rate: ${rateMin || '0'}%–${rateMax || '100'}%`)
-      if (thresholdFilter === 'has_short') parts.push('Short (<20m): Yes')
-      if (thresholdFilter === 'clean') parts.push('Short (<20m): Clean (≥20m)')
-      if (avgDurationFilter === 'under_20') parts.push('Avg Length: <20m')
-      if (avgDurationFilter === 'under_30') parts.push('Avg Length: <30m')
-      if (avgDurationFilter === 'optimal_30_plus') parts.push('Avg Length: ≥30m')
+      if (durationFilter === 'has_short_20') parts.push('Duration: Has <20m Short Class')
+      if (durationFilter === 'avg_under_30') parts.push('Duration: Avg <30m')
+      if (durationFilter === 'optimal_30_plus') parts.push('Duration: Optimal (≥30m)')
 
       generateIntelligenceFilterPDF({
         periodLabel: dateRange.label,
@@ -1331,8 +1324,7 @@ export function AdminAttendanceManager({
                 setStudentAbsentMin(''); setStudentAbsentMax('')
                 setTeacherMissedMin(''); setTeacherMissedMax('')
                 setRateMin(''); setRateMax('')
-                setThresholdFilter('all')
-                setAvgDurationFilter('all')
+                setDurationFilter('all')
               }}
               className="text-xs font-bold text-muted-foreground hover:text-foreground border border-border px-3 py-1.5 rounded-lg transition-colors min-h-[44px]"
             >
@@ -1341,7 +1333,7 @@ export function AdminAttendanceManager({
           </div>
 
           {/* Filter Controls Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Enrolment Status */}
             <div className="bg-muted/40 rounded-2xl p-4 space-y-2 border border-border">
               <label className="text-[11px] font-black uppercase text-muted-foreground tracking-wide">Enrolment Status</label>
@@ -1367,51 +1359,25 @@ export function AdminAttendanceManager({
               </div>
             </div>
 
-            {/* Short Classes (<20m Threshold Alert) */}
+            {/* Merged Class Duration & Short Classes */}
             <div className="bg-rose-50/70 rounded-2xl p-4 space-y-2 border border-rose-200">
               <label className="text-[11px] font-black uppercase text-rose-700 tracking-wide flex items-center gap-1">
-                <AlertTriangle className="h-3.5 w-3.5 text-rose-600" /> Short Classes (&lt;20m Threshold)
+                <Timer className="h-3.5 w-3.5 text-rose-600" /> Class Duration &amp; Short Classes
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { id: 'all', label: 'All' },
-                  { id: 'has_short', label: '⚠️ Has <20m Classes' },
-                  { id: 'clean', label: '✓ Clean (All ≥20m)' },
+                  { id: 'has_short_20', label: '⚠️ Has Short Class (<20m)' },
+                  { id: 'avg_under_30', label: '⏱️ Avg <30m (Sub-standard)' },
+                  { id: 'optimal_30_plus', label: '✓ Optimal (≥30m)' },
                 ].map((item) => (
                   <button
                     key={item.id}
-                    onClick={() => setThresholdFilter(item.id as any)}
+                    onClick={() => setDurationFilter(item.id as any)}
                     className={`px-3 py-1.5 rounded-full text-xs font-black transition-all min-h-[36px] ${
-                      thresholdFilter === item.id
+                      durationFilter === item.id
                         ? 'bg-rose-600 text-white shadow-xs'
                         : 'bg-white border border-rose-200 text-rose-800 hover:bg-rose-100/50'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Average Class Length (vs 30m Standard) */}
-            <div className="bg-indigo-50/70 rounded-2xl p-4 space-y-2 border border-indigo-200">
-              <label className="text-[11px] font-black uppercase text-indigo-700 tracking-wide flex items-center gap-1">
-                <Timer className="h-3.5 w-3.5 text-indigo-600" /> Average Class Length (Target: 30m)
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: 'all', label: 'All' },
-                  { id: 'under_20', label: '🚨 <20m Critical' },
-                  { id: 'under_30', label: '⚠️ <30m Sub-standard' },
-                  { id: 'optimal_30_plus', label: '✓ ≥30m Optimal' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setAvgDurationFilter(item.id as any)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-black transition-all min-h-[36px] ${
-                      avgDurationFilter === item.id
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100/50'
                     }`}
                   >
                     {item.label}
