@@ -34,6 +34,9 @@ export async function GET(request: Request) {
         return { data: { users: [] }, error: e }
       })
 
+    // Single clean query — no non-existent columns (year/term don't exist in student_profiles).
+    // Use left join (profiles(email) not profiles!inner(email)) so students without a profiles
+    // row are NOT silently dropped.
     let students: any[] | null = null
     const primaryQuery = await supabaseAdmin
       .from('student_profiles')
@@ -50,48 +53,49 @@ export async function GET(request: Request) {
         address,
         enrolment_status,
         class_name,
-        year,
-        term,
+        syllabus,
         break_from_date,
         break_to_date,
         break_reason,
         last_class_date,
         stopped_reason,
         academy_joined_date,
-        profiles!inner(email)
+        profiles(email)
       `)
       .eq('teacher_id', user.id)
 
-    if (primaryQuery.error && (primaryQuery.error.message?.includes('year') || primaryQuery.error.code === '42703')) {
-      // Graceful fallback if alter table has not yet been executed in Supabase SQL editor
-      const fallbackQuery = await supabaseAdmin
-        .from('student_profiles')
-        .select(`
-          id,
-          user_id,
-          name,
-          registration_number,
-          profile_photo,
-          guardian_name,
-          guardian_mobile,
-          dob,
-          date_of_birth,
-          address,
-          enrolment_status,
-          class_name,
-          break_from_date,
-          break_to_date,
-          break_reason,
-          last_class_date,
-          stopped_reason,
-          academy_joined_date,
-          profiles!inner(email)
-        `)
-        .eq('teacher_id', user.id)
-      if (fallbackQuery.error) throw fallbackQuery.error
-      students = (fallbackQuery.data || []).map(s => ({ ...s, year: s.class_name || null, term: null }))
-    } else if (primaryQuery.error) {
-      throw primaryQuery.error
+    if (primaryQuery.error) {
+      // If syllabus column is missing, retry without it
+      if (primaryQuery.error.code === '42703' || primaryQuery.error.message?.includes('syllabus') || primaryQuery.error.message?.includes('column')) {
+        const fallbackQuery = await supabaseAdmin
+          .from('student_profiles')
+          .select(`
+            id,
+            user_id,
+            name,
+            registration_number,
+            profile_photo,
+            guardian_name,
+            guardian_mobile,
+            dob,
+            date_of_birth,
+            address,
+            enrolment_status,
+            class_name,
+            break_from_date,
+            break_to_date,
+            break_reason,
+            last_class_date,
+            stopped_reason,
+            academy_joined_date,
+            profiles(email)
+          `)
+          .eq('teacher_id', user.id)
+        if (fallbackQuery.error) throw fallbackQuery.error
+        students = (fallbackQuery.data || []).map((s: any) => ({ ...s, syllabus: null }))
+      } else {
+        throw primaryQuery.error
+      }
     } else {
       students = primaryQuery.data
     }
