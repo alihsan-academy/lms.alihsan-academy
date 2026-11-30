@@ -2003,37 +2003,28 @@ export default function TeacherDashboard() {
                     </div>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <Label className="text-foreground font-bold text-xs uppercase tracking-wider">Enrolment Status</Label>
-                    <div className="grid grid-cols-1 gap-2 pt-0.5">
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-muted/60 border border-border">
                       {[
-                        { id: 'ongoing', label: 'Ongoing', desc: 'Regular active student attendance', icon: CheckCircle2, iconColor: 'text-emerald-600', border: 'border-emerald-200 bg-emerald-50/50 text-emerald-900', activeRing: 'ring-2 ring-emerald-600 border-emerald-600 bg-emerald-50' },
-                        { id: 'break', label: 'On a Break', desc: 'Temporary leave with scheduled dates', icon: Clock, iconColor: 'text-amber-600', border: 'border-amber-200 bg-amber-50/50 text-amber-900', activeRing: 'ring-2 ring-amber-600 border-amber-600 bg-amber-50' },
-                        { id: 'stopped', label: 'Stopped', desc: 'Completed or discontinued course', icon: XCircle, iconColor: 'text-rose-600', border: 'border-rose-200 bg-rose-50/50 text-rose-900', activeRing: 'ring-2 ring-rose-600 border-rose-600 bg-rose-50' }
+                        { id: 'ongoing', label: 'Ongoing', dot: 'bg-emerald-500' },
+                        { id: 'break', label: 'On a Break', dot: 'bg-amber-500' },
+                        { id: 'stopped', label: 'Stopped', dot: 'bg-rose-500' }
                       ].map(opt => {
-                        const IconComp = opt.icon
                         const isSelected = statusFormData.enrolmentStatus === opt.id
                         return (
                           <button
                             type="button"
                             key={opt.id}
                             onClick={() => setStatusFormData(prev => ({ ...prev, enrolmentStatus: opt.id }))}
-                            className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                              isSelected ? opt.activeRing : `${opt.border} hover:opacity-90`
+                            className={`min-h-[44px] px-2 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-white text-foreground shadow-xs border border-border/80'
+                                : 'text-muted-foreground hover:text-foreground'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5">
-                              <IconComp className={`h-4 w-4 ${opt.iconColor} shrink-0`} />
-                              <div>
-                                <span className="font-bold text-xs block">{opt.label}</span>
-                                <span className="text-[10px] text-muted-foreground font-medium">{opt.desc}</span>
-                              </div>
-                            </div>
-                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                              isSelected ? 'border-primary bg-primary text-white' : 'border-muted-foreground/30 bg-white'
-                            }`}>
-                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white block" />}
-                            </div>
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} />
+                            <span className="truncate">{opt.label}</span>
                           </button>
                         )
                       })}
