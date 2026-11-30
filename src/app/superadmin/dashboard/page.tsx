@@ -404,12 +404,7 @@ export default function SuperAdminDashboard() {
 
     setIsSavingStatus(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const token = session?.access_token
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-      }
+      const headers = await getAuthHeaders()
 
       const response = await fetch('/api/student/status', {
         method: 'POST',
@@ -503,12 +498,7 @@ export default function SuperAdminDashboard() {
   async function handleToggleLoginRevocation(studentIdentifier: string, revoke: boolean) {
     setIsTogglingAccess(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const token = session?.access_token
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-      }
+      const headers = await getAuthHeaders()
 
       const response = await fetch('/api/student/status', {
         method: 'POST',
@@ -816,7 +806,16 @@ export default function SuperAdminDashboard() {
 
   const getAuthHeaders = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
+      let { data: { session } } = await supabase.auth.getSession()
+
+      // If token is missing or nearing expiration, refresh session
+      if (!session || (session.expires_at && session.expires_at * 1000 - Date.now() < 60000)) {
+        const { data: refreshData } = await supabase.auth.refreshSession()
+        if (refreshData?.session) {
+          session = refreshData.session
+        }
+      }
+
       const token = session?.access_token
       return {
         'Content-Type': 'application/json',
@@ -1033,12 +1032,7 @@ export default function SuperAdminDashboard() {
 
   async function handleUpdateStatus(studentId: string, status: string, payload?: any) {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const token = session?.access_token
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-      }
+      const headers = await getAuthHeaders()
 
       const response = await fetch('/api/student/status', {
         method: 'POST',
