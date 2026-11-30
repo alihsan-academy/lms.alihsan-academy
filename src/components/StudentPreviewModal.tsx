@@ -45,12 +45,33 @@ export function StudentPreviewModal({
             <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
               <span className="font-bold text-foreground">Reg No:</span> {student.registration_number || "—"}
             </p>
+            {student.gender && (
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
+                <span className="font-bold text-foreground">Gender:</span>{" "}
+                <span className="capitalize">{student.gender}</span>
+              </p>
+            )}
             <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
               <span className="font-bold text-foreground">Class / Year:</span> {student.year || student.class_name || "—"}
             </p>
             <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
               <span className="font-bold text-foreground">Term:</span> {student.term ? (normalizeTerm(student.term) !== 'Unassigned' ? normalizeTerm(student.term) : student.term) : "—"}
             </p>
+            {student.guardian_name && (
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
+                <span className="font-bold text-foreground">Guardian:</span> {student.guardian_name}
+              </p>
+            )}
+            {student.guardian_mobile && (
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
+                <span className="font-bold text-foreground">Guardian Mobile:</span> {student.guardian_mobile}
+              </p>
+            )}
+            {student.dob && (
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
+                <span className="font-bold text-foreground">DOB:</span> {student.dob.split("T")[0]}
+              </p>
+            )}
             <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
               <span className="font-bold text-foreground">Status:</span>{" "}
               <span className="capitalize font-bold text-primary">{student.enrolment_status || "ongoing"}</span>
