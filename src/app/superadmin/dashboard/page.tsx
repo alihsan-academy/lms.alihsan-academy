@@ -848,8 +848,8 @@ export default function SuperAdminDashboard() {
           guardian_mobile: sp.guardian_mobile || null,
           address: sp.address || null,
           dob: sp.dob || sp.date_of_birth || null,
-          academy_joined_date: sp.joined_date || s.created_at,
-          created_at: sp.joined_date || s.created_at,
+          academy_joined_date: sp.academy_joined_date || sp.joined_date || null,
+          created_at: sp.academy_joined_date || sp.joined_date || null,
           enrolment_status: sp.enrolment_status || 'ongoing',
           break_from_date: sp.break_from_date || '',
           break_to_date: sp.break_to_date || '',
@@ -1909,7 +1909,7 @@ export default function SuperAdminDashboard() {
                             )}
                           </td>
                           <td className="p-4 text-xs text-muted-foreground font-bold whitespace-nowrap">
-                            {format(new Date(s.created_at), "MMM d, yyyy")}
+                            {s.academy_joined_date || s.created_at ? format(new Date(s.academy_joined_date || s.created_at), "MMM d, yyyy") : "N/A"}
                           </td>
                           <td className="p-4 text-right whitespace-nowrap">
                             <BouncyButton 
@@ -2833,7 +2833,7 @@ export default function SuperAdminDashboard() {
                       <ProfileItem label="Guardian Name" value={selectedProfile.guardian_name} />
                       <ProfileItem label="Guardian Mobile" value={selectedProfile.guardian_mobile} />
                       <ProfileItem label="Address" value={selectedProfile.address} />
-                      <ProfileItem label="Academy Joined Date" value={selectedProfile.academy_joined_date ? format(parseISO(selectedProfile.academy_joined_date), 'MMM d, yyyy') : (selectedProfile.created_at ? format(new Date(selectedProfile.created_at), 'MMM d, yyyy') : 'N/A')} />
+                      <ProfileItem label="Academy Joined Date" value={selectedProfile.academy_joined_date ? format(parseISO(selectedProfile.academy_joined_date), 'MMM d, yyyy') : (selectedProfile.joined_date ? format(parseISO(selectedProfile.joined_date), 'MMM d, yyyy') : 'N/A')} />
                     </div>
                     
                     {/* Academic Level & Status Management */}
