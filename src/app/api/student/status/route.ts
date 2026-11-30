@@ -138,6 +138,7 @@ export async function POST(request: Request) {
 
     const year = body.year !== undefined ? body.year : (body.class_name !== undefined ? body.class_name : undefined)
     const term = body.term !== undefined ? body.term : undefined
+    const syllabus = body.syllabus !== undefined ? body.syllabus : undefined
 
     if (!['ongoing', 'break', 'stopped'].includes(enrolmentStatus)) {
       return NextResponse.json({ error: 'Invalid enrolmentStatus: must be ongoing, break, or stopped' }, { status: 400 })
@@ -201,15 +202,20 @@ export async function POST(request: Request) {
       updateData.term = term || null
     }
 
+    if (syllabus !== undefined) {
+      updateData.syllabus = syllabus || null
+    }
+
     let { error: updateError } = await supabaseAdmin
       .from('student_profiles')
       .update(updateData)
       .eq('id', studentRecord.id)
 
-    if (updateError && (updateError.message?.includes('year') || updateError.message?.includes('term') || updateError.message?.includes('schema cache') || updateError.code === '42703' || updateError.code === 'PGRST204')) {
+    if (updateError && (updateError.message?.includes('year') || updateError.message?.includes('term') || updateError.message?.includes('syllabus') || updateError.message?.includes('schema cache') || updateError.code === '42703' || updateError.code === 'PGRST204')) {
       const fallbackData = { ...updateData }
       delete fallbackData.year
       delete fallbackData.term
+      delete fallbackData.syllabus
       const retry = await supabaseAdmin
         .from('student_profiles')
         .update(fallbackData)
@@ -237,6 +243,9 @@ export async function POST(request: Request) {
         if (term !== undefined) {
           metaUpdates.term = term
         }
+        if (syllabus !== undefined) {
+          metaUpdates.syllabus = syllabus
+        }
         await supabaseAdmin.auth.admin.updateUserById(studentRecord.user_id, {
           user_metadata: metaUpdates
         })
@@ -251,6 +260,7 @@ export async function POST(request: Request) {
       enrolmentStatus,
       year: year !== undefined ? year : (studentRecord.year || studentRecord.class_name),
       term: term !== undefined ? term : studentRecord.term,
+      syllabus: syllabus !== undefined ? syllabus : (studentRecord.syllabus || (studentRecord.user_id ? undefined : null)),
       loginRevoked,
       stoppedBy,
       updatedRecord: { 

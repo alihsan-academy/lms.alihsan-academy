@@ -58,7 +58,7 @@ export default function TeacherProfilePage() {
         try {
           const { data: teacherRows } = await supabase
             .from('teacher_profiles')
-            .select('*')
+            .select('id, user_id, name, full_name, mobile_number, mobile, date_of_joining, joined_date, educational_qualifications, qualification, current_country, country, current_state, state, profile_photo, photo_url, bank_name, bank_account_number')
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
             .limit(1)

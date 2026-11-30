@@ -42,9 +42,16 @@ export async function GET(request: Request) {
                  user.user_metadata?.name || 
                  user.email
 
+    const sanitizedProfile = teacherProfile ? { ...teacherProfile } : null
+    if (sanitizedProfile) {
+      delete sanitizedProfile.rating
+      delete sanitizedProfile.remarks
+      delete sanitizedProfile.remark
+    }
+
     return NextResponse.json({
       success: true,
-      profile: teacherProfile || null,
+      profile: sanitizedProfile,
       email: user.email,
       name
     })

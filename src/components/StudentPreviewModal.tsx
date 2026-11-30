@@ -57,6 +57,14 @@ export function StudentPreviewModal({
             <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
               <span className="font-bold text-foreground">Term:</span> {student.term ? (normalizeTerm(student.term) !== 'Unassigned' ? normalizeTerm(student.term) : student.term) : "—"}
             </p>
+            {student.syllabus && (
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
+                <span className="font-bold text-foreground">Syllabus:</span>{" "}
+                <span className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-xs">
+                  {student.syllabus}
+                </span>
+              </p>
+            )}
             {student.guardian_name && (
               <p className="text-xs sm:text-sm font-semibold text-muted-foreground">
                 <span className="font-bold text-foreground">Guardian:</span> {student.guardian_name}

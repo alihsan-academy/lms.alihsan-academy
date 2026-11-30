@@ -107,6 +107,7 @@ export default function TeacherDashboard() {
     enrolmentStatus: 'ongoing',
     year: '',
     term: '',
+    syllabus: '',
     breakFromDate: '',
     breakToDate: '',
     breakReason: '',
@@ -489,6 +490,7 @@ export default function TeacherDashboard() {
         class_name: statusFormData.year,
         year: statusFormData.year,
         term: statusFormData.term,
+        syllabus: statusFormData.syllabus,
       } : s))
 
       setPreviewStudent((prev: any) => {
@@ -500,6 +502,7 @@ export default function TeacherDashboard() {
             class_name: statusFormData.year,
             year: statusFormData.year,
             term: statusFormData.term,
+            syllabus: statusFormData.syllabus,
           }
         }
         return prev
@@ -521,6 +524,7 @@ export default function TeacherDashboard() {
       enrolmentStatus: student.enrolment_status || 'ongoing',
       year: student.year || student.class_name || '',
       term: student.term || '',
+      syllabus: student.syllabus || '',
       breakFromDate: student.break_from_date || '',
       breakToDate: student.break_to_date || '',
       breakReason: student.break_reason || '',
@@ -1955,15 +1959,15 @@ export default function TeacherDashboard() {
                 </div>
                 
                 <form onSubmit={handleUpdateStatus} className="space-y-4 mb-4">
-                  {/* Academic Year & Term */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-muted/20 rounded-xl border border-border/70">
+                  {/* Academic Year, Term & Syllabus */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-muted/20 rounded-xl border border-border/70">
                     <div className="space-y-1.5">
                       <Label htmlFor="teacher-student-year" className="text-foreground font-bold text-xs uppercase tracking-wider">Class / Year</Label>
                       <select
                         id="teacher-student-year"
                         value={statusFormData.year}
                         onChange={e => setStatusFormData(prev => ({ ...prev, year: e.target.value }))}
-                        className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm font-medium h-10 cursor-pointer text-foreground"
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
                       >
                         <option value="">Select Year</option>
                         {Array.from({ length: 10 }, (_, i) => `Year ${i + 1}`).map(yr => (
@@ -1977,11 +1981,24 @@ export default function TeacherDashboard() {
                         id="teacher-student-term"
                         value={statusFormData.term}
                         onChange={e => setStatusFormData(prev => ({ ...prev, term: e.target.value }))}
-                        className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm font-medium h-10 cursor-pointer text-foreground"
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
                       >
                         <option value="">Select term</option>
                         <option value="Term-01">Term-01</option>
                         <option value="Term-02">Term-02</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="teacher-student-syllabus" className="text-foreground font-bold text-xs uppercase tracking-wider">Syllabus</Label>
+                      <select
+                        id="teacher-student-syllabus"
+                        value={statusFormData.syllabus}
+                        onChange={e => setStatusFormData(prev => ({ ...prev, syllabus: e.target.value }))}
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
+                      >
+                        <option value="">Select syllabus</option>
+                        <option value="English Medium Syllabus">English Medium Syllabus</option>
+                        <option value="Traditional Syllabus (Arabic Malayalam)">Traditional Syllabus (Arabic Malayalam)</option>
                       </select>
                     </div>
                   </div>

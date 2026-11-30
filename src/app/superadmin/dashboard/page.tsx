@@ -60,6 +60,7 @@ export default function SuperAdminDashboard() {
   const [studentYearFilter, setStudentYearFilter] = useState('all')
   const [studentTermFilter, setStudentTermFilter] = useState('all')
   const [studentGenderFilter, setStudentGenderFilter] = useState('all')
+  const [studentSyllabusFilter, setStudentSyllabusFilter] = useState('all')
   const [studentTeacherFilter, setStudentTeacherFilter] = useState('all')
   const [removeAccessSearchQuery, setRemoveAccessSearchQuery] = useState('')
   const [removeAccessRoleFilter, setRemoveAccessRoleFilter] = useState('all')
@@ -130,6 +131,7 @@ export default function SuperAdminDashboard() {
   const [inlineYear, setInlineYear] = useState('')
   const [inlineTerm, setInlineTerm] = useState('')
   const [inlineGender, setInlineGender] = useState('')
+  const [inlineSyllabus, setInlineSyllabus] = useState('')
   const [inlineBreakFrom, setInlineBreakFrom] = useState('')
   const [inlineBreakTo, setInlineBreakTo] = useState('')
   const [inlineBreakReason, setInlineBreakReason] = useState('')
@@ -368,6 +370,7 @@ export default function SuperAdminDashboard() {
       setInlineStoppedDate(selectedProfile.last_class_date || '')
       setInlineStoppedReason(selectedProfile.stopped_reason || '')
       setInlineGender(selectedProfile.gender || '')
+      setInlineSyllabus(selectedProfile.syllabus || '')
     }
   }, [selectedProfile])
 
@@ -417,6 +420,7 @@ export default function SuperAdminDashboard() {
           year: inlineYear,
           class_name: inlineYear,
           term: inlineTerm,
+          syllabus: inlineSyllabus,
           breakFromDate: inlineStatus === 'break' ? inlineBreakFrom : null,
           breakToDate: inlineStatus === 'break' ? inlineBreakTo : null,
           breakReason: inlineStatus === 'break' ? inlineBreakReason.trim() : null,
@@ -468,6 +472,7 @@ export default function SuperAdminDashboard() {
           year: inlineYear,
           class_name: inlineYear,
           term: inlineTerm,
+          syllabus: inlineSyllabus,
           gender: inlineGender || s.gender || null,
           enrolment_status: inlineStatus,
           break_from_date: inlineStatus === 'break' ? inlineBreakFrom : null,
@@ -844,6 +849,7 @@ export default function SuperAdminDashboard() {
           registration_number: sp.registration_number || 'N/A',
           profile_photo: sp.profile_photo || null,
           gender: sp.gender || s.gender || null,
+          syllabus: sp.syllabus || s.syllabus || null,
           guardian_name: sp.guardian_name || null,
           guardian_mobile: sp.guardian_mobile || null,
           address: sp.address || null,
@@ -1097,7 +1103,16 @@ export default function SuperAdminDashboard() {
       matchesTeacher = s.teacher_id === studentTeacherFilter;
     }
 
-    return matchesSearch && matchesStatus && matchesYear && matchesTerm && matchesGender && matchesTeacher;
+    let matchesSyllabus = true;
+    if (studentSyllabusFilter === 'all') {
+      matchesSyllabus = true;
+    } else if (studentSyllabusFilter === 'unassigned') {
+      matchesSyllabus = !s.syllabus || s.syllabus === '' || s.syllabus === 'null';
+    } else {
+      matchesSyllabus = s.syllabus === studentSyllabusFilter;
+    }
+
+    return matchesSearch && matchesStatus && matchesYear && matchesTerm && matchesGender && matchesTeacher && matchesSyllabus;
   })
 
   const unassignedStudentsCount = useMemo(() => {
@@ -1709,8 +1724,23 @@ export default function SuperAdminDashboard() {
                     <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                   </div>
 
+                  {/* Syllabus Filter */}
+                  <div className="relative min-w-[160px]">
+                    <select
+                      className="w-full p-2.5 pr-7 border-2 border-border rounded-xl bg-white font-bold text-foreground focus:ring-2 focus:ring-primary/20 outline-none h-11 appearance-none cursor-pointer text-xs"
+                      value={studentSyllabusFilter}
+                      onChange={(e) => setStudentSyllabusFilter(e.target.value)}
+                    >
+                      <option value="all">All Syllabus</option>
+                      <option value="English Medium Syllabus">English Medium</option>
+                      <option value="Traditional Syllabus (Arabic Malayalam)">Traditional (Arabic Malayalam)</option>
+                      <option value="unassigned">Unassigned Syllabus</option>
+                    </select>
+                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                  </div>
+
                   {/* Reset Filters */}
-                  {(studentStatusFilter !== 'all' || studentYearFilter !== 'all' || studentTermFilter !== 'all' || studentGenderFilter !== 'all' || studentTeacherFilter !== 'all' || searchQuery) && (
+                  {(studentStatusFilter !== 'all' || studentYearFilter !== 'all' || studentTermFilter !== 'all' || studentGenderFilter !== 'all' || studentTeacherFilter !== 'all' || studentSyllabusFilter !== 'all' || searchQuery) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1719,6 +1749,7 @@ export default function SuperAdminDashboard() {
                         setStudentTermFilter('all')
                         setStudentGenderFilter('all')
                         setStudentTeacherFilter('all')
+                        setStudentSyllabusFilter('all')
                         setSearchQuery('')
                       }}
                       className="text-xs font-bold text-muted-foreground hover:text-foreground px-3 py-2 rounded-xl border border-border bg-muted/40 hover:bg-muted transition-colors cursor-pointer h-11 flex items-center"
@@ -2827,6 +2858,7 @@ export default function SuperAdminDashboard() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-muted/15 rounded-xl border border-border/50">
                       <ProfileItem label="Assigned Teacher" value={teachers.find(t => t.id === selectedProfile.teacher_id)?.name || 'Unassigned'} />
                       <ProfileItem label="Gender" value={selectedProfile.gender ? (selectedProfile.gender.charAt(0).toUpperCase() + selectedProfile.gender.slice(1).toLowerCase()) : 'Not Specified'} />
+                      <ProfileItem label="Syllabus" value={selectedProfile.syllabus || 'Not Assigned'} />
                       <ProfileItem label="Class / Year" value={normalizeYear(selectedProfile.year, selectedProfile.class_name)} />
                       <ProfileItem label="Term" value={normalizeTerm(selectedProfile.term)} />
                       <ProfileItem label="Date of Birth" value={selectedProfile.dob ? format(parseISO(selectedProfile.dob), 'MMM d, yyyy') : 'N/A'} />
@@ -2852,7 +2884,7 @@ export default function SuperAdminDashboard() {
 
                       {/* Year & Term Editable Inputs with Quick Progression */}
                       <div className="p-3 bg-muted/20 rounded-xl border border-border/70 space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                           <div className="space-y-1">
                             <Label className="text-[11px] font-bold text-foreground uppercase tracking-wider">Class / Year</Label>
                             <select
@@ -2876,6 +2908,18 @@ export default function SuperAdminDashboard() {
                               <option value="">Select term</option>
                               <option value="Term 01">Term 01</option>
                               <option value="Term 02">Term 02</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-bold text-foreground uppercase tracking-wider">Syllabus</Label>
+                            <select
+                              value={inlineSyllabus || ''}
+                              onChange={(e) => setInlineSyllabus(e.target.value)}
+                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-xs font-semibold h-9 cursor-pointer text-foreground"
+                            >
+                              <option value="">Select Syllabus</option>
+                              <option value="English Medium Syllabus">English Medium</option>
+                              <option value="Traditional Syllabus (Arabic Malayalam)">Traditional (Arabic Malayalam)</option>
                             </select>
                           </div>
                           <div className="space-y-1">

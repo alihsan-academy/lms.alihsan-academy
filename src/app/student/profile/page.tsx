@@ -71,6 +71,7 @@ export default function StudentProfilePage() {
         academy_joined_date: stud?.academy_joined_date ? format(parseISO(stud.academy_joined_date), 'yyyy-MM-dd') : '',
         class_name: stud?.class_name || user.user_metadata?.class_name || user.user_metadata?.year || '',
         year: stud?.year || stud?.class_name || user.user_metadata?.year || user.user_metadata?.class_name || '',
+        syllabus: stud?.syllabus || user.user_metadata?.syllabus || '',
         term: normalizeTerm(stud?.term || user.user_metadata?.term) !== 'Unassigned' 
           ? normalizeTerm(stud?.term || user.user_metadata?.term) 
           : (stud?.term || user.user_metadata?.term || ''),
@@ -184,6 +185,11 @@ export default function StudentProfilePage() {
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-white font-medium text-xs gap-1.5">
             <Award className="h-3.5 w-3.5 text-[#FCD34D]" /> Term: {profile.term || 'N/A'}
           </div>
+          {profile.syllabus && (
+            <div className="inline-flex items-center px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-white font-medium text-xs gap-1.5">
+              <Award className="h-3.5 w-3.5 text-[#FCD34D]" /> Syllabus: {profile.syllabus}
+            </div>
+          )}
         </div>
       </AnimatedCard>
 
@@ -223,6 +229,18 @@ export default function StudentProfilePage() {
               </Label>
               <Input
                 value={profile.term || 'Not Assigned'}
+                disabled
+                className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed"
+              />
+            </div>
+
+            {/* Syllabus (Locked for Student) */}
+            <div className="space-y-1.5 sm:space-y-2 md:col-span-2">
+              <Label className="flex items-center gap-2 text-muted-foreground font-bold text-xs uppercase tracking-wider">
+                Syllabus
+              </Label>
+              <Input
+                value={profile.syllabus || 'Not Assigned'}
                 disabled
                 className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed"
               />

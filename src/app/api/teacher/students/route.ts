@@ -125,6 +125,7 @@ export async function GET(request: Request) {
         class_name: s.class_name || meta.class_name || meta.year || null,
         year: s.year || s.class_name || meta.year || meta.class_name || null,
         term: s.term || meta.term || null,
+        syllabus: s.syllabus || meta.syllabus || null,
         break_from_date: s.break_from_date || '',
         break_to_date: s.break_to_date || '',
         break_reason: s.break_reason || '',

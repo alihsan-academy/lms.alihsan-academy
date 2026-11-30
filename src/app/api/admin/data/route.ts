@@ -127,6 +127,7 @@ export async function GET(request: Request) {
       const loginRevoked = meta.login_revoked ?? (isStopped && stoppedBy !== 'teacher')
       const resolvedYear = sp.year || sp.class_name || meta.year || meta.class_name || null
       const resolvedTerm = sp.term || meta.term || null
+      const resolvedSyllabus = sp.syllabus || meta.syllabus || null
       const resolvedClass = sp.class_name || meta.class_name || resolvedYear || null
       const resolvedGender = (meta.gender || sp.gender || s.gender || null) ? String(meta.gender || sp.gender || s.gender).trim().toLowerCase() : null
 
@@ -134,6 +135,7 @@ export async function GET(request: Request) {
         ...s,
         year: resolvedYear,
         term: resolvedTerm,
+        syllabus: resolvedSyllabus,
         class_name: resolvedClass,
         gender: resolvedGender,
         login_revoked: loginRevoked,
@@ -142,6 +144,7 @@ export async function GET(request: Request) {
           ...p,
           year: p.year || p.class_name || resolvedYear,
           term: p.term || resolvedTerm,
+          syllabus: p.syllabus || resolvedSyllabus,
           class_name: p.class_name || resolvedClass,
           gender: p.gender || resolvedGender,
           login_revoked: loginRevoked,
@@ -150,22 +153,31 @@ export async function GET(request: Request) {
       }
     })
 
+    const isSuperAdminCaller = profile?.role === 'superadmin'
+
     const enrichedTeachers = (teachers || []).map((t: any) => {
-      const meta = authMetaMap.get(t.id) || {}
+      const meta = isSuperAdminCaller ? (authMetaMap.get(t.id) || {}) : {}
       const tpList = t.teacher_profiles || []
       const tp = tpList[0] || {}
-      const resolvedRating = tp.rating ?? meta.rating ?? null
-      const resolvedRemarks = tp.remarks ?? tp.remark ?? meta.remarks ?? meta.remark ?? ''
+      const resolvedRating = isSuperAdminCaller ? (tp.rating ?? meta.rating ?? null) : null
+      const resolvedRemarks = isSuperAdminCaller ? (tp.remarks ?? tp.remark ?? meta.remarks ?? meta.remark ?? '') : ''
 
       return {
         ...t,
         rating: resolvedRating,
         remarks: resolvedRemarks,
-        teacher_profiles: tpList.map((p: any) => ({
-          ...p,
-          rating: p.rating ?? resolvedRating,
-          remarks: p.remarks ?? p.remark ?? resolvedRemarks
-        }))
+        teacher_profiles: tpList.map((p: any) => {
+          const sanitizedProfile = { ...p }
+          if (!isSuperAdminCaller) {
+            delete sanitizedProfile.rating
+            delete sanitizedProfile.remarks
+            delete sanitizedProfile.remark
+          } else {
+            sanitizedProfile.rating = p.rating ?? resolvedRating
+            sanitizedProfile.remarks = p.remarks ?? p.remark ?? resolvedRemarks
+          }
+          return sanitizedProfile
+        })
       }
     })
 
