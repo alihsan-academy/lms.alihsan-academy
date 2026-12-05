@@ -64,6 +64,9 @@ export default function StudentDashboard() {
         let actualRecordingUrl = null
         let homework = null
         let durationMinutes = null
+        let postponed = false
+        let postponedFrom = null
+        let postponeReason = null
 
         if (c.title) title = c.title
         if (c.recording_url && typeof c.recording_url === 'string') {
@@ -74,6 +77,9 @@ export default function StudentDashboard() {
               actualRecordingUrl = parsed.recording_url || null
               homework = parsed.homework || null
               durationMinutes = parsed.duration_minutes || parsed.duration || null
+              postponed = !!parsed.postponed
+              postponedFrom = parsed.postponed_from || null
+              postponeReason = parsed.postpone_reason || null
             } catch (e) {}
           } else {
             actualRecordingUrl = c.recording_url
@@ -87,6 +93,9 @@ export default function StudentDashboard() {
           actual_recording_url: actualRecordingUrl,
           homework,
           duration_minutes: durationMinutes,
+          postponed,
+          postponed_from: postponedFrom,
+          postpone_reason: postponeReason,
         }
       })
 
@@ -605,6 +614,12 @@ function HomeTab({ studentName, todayClasses, upcomingClasses, teachers, onRefre
                           <Clock className="h-3.5 w-3.5 shrink-0" />
                           <span>{countdown.label}</span>
                         </span>
+                        {cls.postponed && (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 text-xs font-black rounded-full uppercase tracking-wider border bg-amber-100 text-amber-900 border-amber-300 shadow-xs">
+                            <Calendar className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                            <span>Postponed</span>
+                          </span>
+                        )}
                       </div>
                       <h4 className="font-black text-xl sm:text-2xl text-foreground">{cls.title || 'Moral Class Alihsan Academy'}</h4>
                       <p className="text-sm font-bold text-primary">Teacher {teacher?.name || 'Assigned'}</p>
@@ -717,12 +732,24 @@ function HomeTab({ studentName, todayClasses, upcomingClasses, teachers, onRefre
                           <div className="flex items-center gap-3.5">
                             <Avatar photoUrl={teacher?.profile_photo} name={teacher?.name} size="md" />
                             <div className="space-y-1">
-                              <h4 className="font-bold text-foreground text-base leading-tight">{c.title || 'Moral Class Alihsan Academy'}</h4>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="font-bold text-foreground text-base leading-tight">{c.title || 'Moral Class Alihsan Academy'}</h4>
+                                {c.postponed && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+                                    Postponed
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-xs font-bold text-primary">{teacher?.name || 'Teacher'}</p>
                               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 font-extrabold text-xs">
                                 <Clock className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                                 <span>{formatUKClockOnly(c.scheduled_at)} (UK Time)</span>
                               </div>
+                              {c.postponed && c.postpone_reason && (
+                                <p className="text-[11px] font-medium text-amber-800">
+                                  Note: {c.postpone_reason}
+                                </p>
+                              )}
                             </div>
                           </div>
                           {c.meet_link && (

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { LogoutButton } from '@/components/logout-button'
 import { AcademyHeader } from '@/components/academy-header'
-import { Calendar, Plus, BarChart3, Loader2, Video, CheckCircle, Clock, User, Globe, AlertCircle, ChevronDown, Users, Copy, Sparkles, Pencil, X, Download, FileText, CheckCircle2, XCircle, Search, BookOpen, Eye, ChevronLeft, ChevronRight, Menu, RefreshCw } from 'lucide-react'
+import { Calendar, Plus, BarChart3, Loader2, Video, CheckCircle, Clock, User, Globe, AlertCircle, ChevronDown, Users, Copy, Sparkles, Pencil, X, Download, FileText, CheckCircle2, XCircle, Search, BookOpen, Eye, ChevronLeft, ChevronRight, Menu, RefreshCw, Trash2, CalendarClock } from 'lucide-react'
 import { format, parseISO, addWeeks, isAfter, startOfToday } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -124,6 +124,110 @@ export default function TeacherDashboard() {
   const [studentSearchQuery, setStudentSearchQuery] = useState('')
   const [isExportingSummary, setIsExportingSummary] = useState(false)
   const [isExportingStudentPDF, setIsExportingStudentPDF] = useState(false)
+
+  // Postpone & Delete scheduled class states
+  const [postponingClass, setPostponingClass] = useState<any>(null)
+  const [postponeDate, setPostponeDate] = useState('')
+  const [postponeTime, setPostponeTime] = useState('16:00')
+  const [postponeReason, setPostponeReason] = useState('')
+  const [postponeApplyGroup, setPostponeApplyGroup] = useState(true)
+  const [isPostponing, setIsPostponing] = useState(false)
+
+  const [deletingClass, setDeletingClass] = useState<any>(null)
+  const [deleteApplyGroup, setDeleteApplyGroup] = useState(true)
+  const [isDeletingClass, setIsDeletingClass] = useState(false)
+
+  const openPostponeModal = (cls: any, parsedMeta: any) => {
+    // Format scheduled_at in Europe/London so picker pre-fills with current UK date & time
+    try {
+      const dt = new Date(cls.scheduled_at)
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(dt)
+      const getPart = (type: string) => parts.find((p) => p.type === type)?.value || ''
+      const yyyy = getPart('year')
+      const mm = getPart('month')
+      const dd = getPart('day')
+      const hh = getPart('hour') === '24' ? '00' : getPart('hour')
+      const min = getPart('minute')
+      setPostponeDate(`${yyyy}-${mm}-${dd}`)
+      setPostponeTime(`${hh}:${min}`)
+    } catch {
+      setPostponeDate(format(new Date(), 'yyyy-MM-dd'))
+      setPostponeTime('16:00')
+    }
+    setPostponeReason(parsedMeta?.postpone_reason || '')
+    setPostponeApplyGroup(!!parsedMeta?.is_group)
+    setPostponingClass({ ...cls, _parsed: parsedMeta })
+  }
+
+  const handlePostponeClass = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!postponingClass || !postponeDate || !postponeTime) {
+      toast.error('Please select a new date and time.')
+      return
+    }
+    setIsPostponing(true)
+    try {
+      const res = await fetch('/api/classes/manage', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          classId: postponingClass.id,
+          date: postponeDate,
+          time: postponeTime,
+          reason: postponeReason.trim(),
+          applyToGroup: postponingClass._parsed?.is_group ? postponeApplyGroup : false,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to postpone class')
+
+      toast.success(
+        data.updatedCount > 1
+          ? `Postponed ${data.updatedCount} group class sessions to the new time.`
+          : 'Class postponed to the new time.'
+      )
+      setPostponingClass(null)
+      await fetchAllTeacherData()
+    } catch (err: any) {
+      toast.error(err.message || 'Could not postpone class')
+    } finally {
+      setIsPostponing(false)
+    }
+  }
+
+  const handleDeleteClass = async () => {
+    if (!deletingClass) return
+    setIsDeletingClass(true)
+    try {
+      const applyGroup = deletingClass._parsed?.is_group ? deleteApplyGroup : false
+      const res = await fetch(
+        `/api/classes/manage?classId=${encodeURIComponent(deletingClass.id)}&applyToGroup=${applyGroup ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      )
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to delete class')
+
+      toast.success(
+        data.deletedCount > 1
+          ? `Deleted ${data.deletedCount} group class sessions.`
+          : 'Scheduled class deleted.'
+      )
+      setDeletingClass(null)
+      await fetchAllTeacherData()
+    } catch (err: any) {
+      toast.error(err.message || 'Could not delete class')
+    } finally {
+      setIsDeletingClass(false)
+    }
+  }
 
   const fetchStudentsList = async (tId: string) => {
     const response = await fetch('/api/teacher/students')
@@ -1185,6 +1289,15 @@ export default function TeacherDashboard() {
                                   <span>{formatUKTime(c.scheduled_at)} (UK Time)</span>
                                 </div>
                               </div>
+                              {parsed.postponed && (
+                                <p className="text-[11px] bg-amber-50 text-amber-900 border border-amber-200/80 px-2 py-0.5 rounded font-semibold inline-flex items-center gap-1 mr-1.5">
+                                  <CalendarClock className="h-3 w-3 text-amber-700 shrink-0" />
+                                  <span>
+                                    Postponed{parsed.postponed_from ? ` from ${formatUKTime(parsed.postponed_from)}` : ''}
+                                    {parsed.postpone_reason ? ` · ${parsed.postpone_reason}` : ''}
+                                  </span>
+                                </p>
+                              )}
                               {parsed.remarks && (
                                 <p className="text-[11px] bg-muted/60 text-muted-foreground px-2 py-0.5 rounded font-medium inline-block">
                                   <strong className="text-foreground">Remarks:</strong> {parsed.remarks}
@@ -1214,6 +1327,14 @@ export default function TeacherDashboard() {
                               }`}>
                                 {isPastUnmarked ? 'Past · Attendance Pending' : parsed.statusLabel}
                               </span>
+
+                              {/* Postponed Badge */}
+                              {parsed.postponed && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+                                  <CalendarClock className="h-3 w-3 text-amber-700" />
+                                  <span>Postponed</span>
+                                </span>
+                              )}
 
                               {/* Group Class Badge */}
                               {parsed.is_group && (
@@ -1287,6 +1408,32 @@ export default function TeacherDashboard() {
                                 <div className="w-full sm:w-auto px-3 py-1.5 rounded-xl text-xs font-semibold bg-muted/70 text-muted-foreground border border-border/70 flex items-center justify-center gap-1.5 min-h-[40px]">
                                   <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                   <span>Notes open after class</span>
+                                </div>
+                              )}
+
+                              {c.status !== 'completed' && (
+                                <div className="flex items-center gap-2 w-full sm:w-auto">
+                                  <button
+                                    type="button"
+                                    onClick={() => openPostponeModal(c, parsed)}
+                                    title="Postpone Class"
+                                    className="flex-1 sm:flex-none px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-colors flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer"
+                                  >
+                                    <CalendarClock className="h-3.5 w-3.5 text-amber-700" />
+                                    <span>Postpone</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteApplyGroup(!!parsed.is_group)
+                                      setDeletingClass({ ...c, _parsed: parsed, _studentName: student?.name })
+                                    }}
+                                    title="Delete Scheduled Class"
+                                    className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span className="sm:hidden md:inline">Delete</span>
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1806,6 +1953,183 @@ export default function TeacherDashboard() {
                     </BouncyButton>
                   </div>
                 </form>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Modal: Postpone Scheduled Class */}
+        <AnimatePresence>
+          {postponingClass && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-2xl p-5 sm:p-6 max-w-md w-full border border-border shadow-xl relative my-auto"
+              >
+                <button
+                  type="button"
+                  onClick={() => setPostponingClass(null)}
+                  className="absolute right-3.5 top-3.5 p-1.5 hover:bg-muted rounded-lg text-muted-foreground transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <CalendarClock className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-foreground">Postpone Class</h3>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {postponingClass._parsed?.title || 'Moral Class Alihsan Academy'}
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handlePostponeClass} className="space-y-4">
+                  <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs font-medium text-muted-foreground">
+                    <span className="font-bold text-foreground block mb-0.5">Current Scheduled Time:</span>
+                    <span>{formatUKTime(postponingClass.scheduled_at)} (UK Time)</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-foreground uppercase tracking-wider">New Date (UK)</Label>
+                      <ClassDatePicker value={postponeDate} onChange={setPostponeDate} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-foreground uppercase tracking-wider">New Time (UK)</Label>
+                      <ClassTimePicker value={postponeTime} onChange={setPostponeTime} />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-foreground uppercase tracking-wider">Reason (Optional)</Label>
+                    <Input
+                      placeholder="e.g. Rescheduled per parent request..."
+                      value={postponeReason}
+                      onChange={(e) => setPostponeReason(e.target.value)}
+                      className="text-base sm:text-sm"
+                    />
+                  </div>
+
+                  {postponingClass._parsed?.is_group && (
+                    <label className="flex items-center gap-2 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-200 p-3 rounded-xl cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={postponeApplyGroup}
+                        onChange={(e) => setPostponeApplyGroup(e.target.checked)}
+                        className="accent-purple-700"
+                      />
+                      <span>Apply new time to all students in this group session</span>
+                    </label>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setPostponingClass(null)}
+                      disabled={isPostponing}
+                      className="min-h-[44px] px-4 py-2 rounded-xl border border-border text-sm font-bold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isPostponing}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      {isPostponing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
+                      <span>{isPostponing ? 'Updating...' : 'Confirm Postpone'}</span>
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Modal: Delete Scheduled Class */}
+        <AnimatePresence>
+          {deletingClass && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-2xl p-5 sm:p-6 max-w-md w-full border border-border shadow-xl relative my-auto space-y-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDeletingClass(null)}
+                  className="absolute right-3.5 top-3.5 p-1.5 hover:bg-muted rounded-lg text-muted-foreground transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                    <Trash2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-foreground">Delete Scheduled Class?</h3>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      This will remove the session from both your schedule and the student&apos;s dashboard.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-xs space-y-1">
+                  <p className="font-bold text-rose-950">{deletingClass._parsed?.title || 'Moral Class Alihsan Academy'}</p>
+                  {deletingClass._studentName && (
+                    <p className="font-semibold text-rose-800">Student: {deletingClass._studentName}</p>
+                  )}
+                  <p className="text-rose-700 font-medium">{formatUKTime(deletingClass.scheduled_at)} (UK Time)</p>
+                </div>
+
+                {deletingClass._parsed?.is_group && (
+                  <label className="flex items-center gap-2 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-200 p-3 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={deleteApplyGroup}
+                      onChange={(e) => setDeleteApplyGroup(e.target.checked)}
+                      className="accent-purple-700"
+                    />
+                    <span>Delete for all students in this group session</span>
+                  </label>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDeletingClass(null)}
+                    disabled={isDeletingClass}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-border text-sm font-bold text-foreground hover:bg-muted cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteClass}
+                    disabled={isDeletingClass}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {isDeletingClass ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                    <span>{isDeletingClass ? 'Deleting...' : 'Delete Class'}</span>
+                  </button>
+                </div>
               </motion.div>
             </motion.div>
           )}

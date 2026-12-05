@@ -31,6 +31,9 @@ export interface ParsedClassRecord {
   is_group?: boolean
   group_id?: string | null
   group_name?: string | null
+  postponed?: boolean
+  postponed_from?: string | null
+  postpone_reason?: string | null
 }
 
 export interface AttendanceSummary {
@@ -157,6 +160,9 @@ export function parseClassMetadata(
   let is_group = false
   let group_id: string | null = null
   let group_name: string | null = null
+  let postponed = false
+  let postponed_from: string | null = null
+  let postpone_reason: string | null = null
 
   if (c.recording_url) {
     if (typeof c.recording_url === 'string' && c.recording_url.trim().startsWith('{')) {
@@ -170,6 +176,9 @@ export function parseClassMetadata(
         is_group = !!parsed.is_group
         group_id = parsed.group_id || null
         group_name = parsed.group_name || null
+        postponed = !!parsed.postponed
+        postponed_from = parsed.postponed_from || null
+        postpone_reason = parsed.postpone_reason || null
         if (parsed.title) {
           title = parsed.title
         }
@@ -273,6 +282,9 @@ export function parseClassMetadata(
     is_group,
     group_id,
     group_name,
+    postponed,
+    postponed_from,
+    postpone_reason,
   }
 }
 
