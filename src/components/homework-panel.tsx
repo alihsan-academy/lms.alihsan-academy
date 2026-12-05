@@ -18,6 +18,8 @@ import {
   ExternalLink,
   Award,
   RotateCcw,
+  Mic,
+  Square,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -65,6 +67,16 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
   const [isUploading, setIsUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Live voice recording state
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null)
+  const [recordedAudioFile, setRecordedAudioFile] = useState<File | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
   // Teacher evaluate modal state
   const [evaluatingItem, setEvaluatingItem] = useState<HomeworkAssignment | null>(null)
   const [evalStatus, setEvalStatus] = useState<'reviewed' | 'needs_revision'>('reviewed')
@@ -98,13 +110,128 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
 
   useEffect(() => {
     fetchHomework()
+    return () => {
+      cleanupRecorder()
+    }
   }, [])
+
+  function cleanupRecorder() {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current)
+      recordingTimerRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop()
+      } catch {}
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      mediaStreamRef.current = null
+    }
+    setIsRecording(false)
+  }
+
+  function clearRecording() {
+    cleanupRecorder()
+    if (recordedAudioUrl) {
+      URL.revokeObjectURL(recordedAudioUrl)
+    }
+    setRecordedAudioUrl(null)
+    setRecordedAudioFile(null)
+    setRecordingSeconds(0)
+  }
+
+  function closeSubmitModal() {
+    clearRecording()
+    setSubmittingItem(null)
+  }
+
+  async function startRecording() {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Voice recording is not supported in this browser.')
+      return
+    }
+    try {
+      clearRecording()
+      setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+      const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t))
+      const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream)
+
+      audioChunksRef.current = []
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data)
+        }
+      }
+      recorder.onstop = () => {
+        const mime = recorder.mimeType || supportedType || 'audio/webm'
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
+        const blob = new Blob(audioChunksRef.current, { type: mime })
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob)
+          const file = new File([blob], `voice-answer-${Date.now()}.${ext}`, { type: mime })
+          setRecordedAudioUrl(url)
+          setRecordedAudioFile(file)
+        }
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+          mediaStreamRef.current = null
+        }
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setIsRecording(true)
+      setRecordingSeconds(0)
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1)
+      }, 1000)
+    } catch (err: any) {
+      console.error('Microphone error:', err)
+      toast.error('Could not access microphone. Please allow microphone permission.')
+      cleanupRecorder()
+    }
+  }
+
+  function stopRecording() {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current)
+      recordingTimerRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    }
+    setIsRecording(false)
+  }
+
+  function formatDuration(secs: number) {
+    const mins = Math.floor(secs / 60).toString().padStart(2, '0')
+    const rem = (secs % 60).toString().padStart(2, '0')
+    return `${mins}:${rem}`
+  }
+
+  function isAudioFile(name?: string | null, url?: string | null) {
+    const target = `${name || ''} ${url || ''}`.toLowerCase()
+    return /\.(webm|mp3|wav|m4a|ogg|aac|opus)(\?|$|\s)/.test(target)
+  }
 
   async function handleStudentSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!submittingItem) return
-    if (!studentResponse.trim() && !selectedFile && !submittingItem.submission_file_url) {
-      toast.error('Please write your answer or upload a file.')
+    if (isRecording) {
+      toast.error('Please stop your voice recording before submitting.')
+      return
+    }
+    const fileToUpload = recordedAudioFile || selectedFile
+    if (!studentResponse.trim() && !fileToUpload && !submittingItem.submission_file_url) {
+      toast.error('Please write your answer, record a voice note, or upload a file.')
       return
     }
 
@@ -114,24 +241,24 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
       let submissionFileUrl = submittingItem.submission_file_url
       let submissionFileName = submittingItem.submission_file_name
 
-      if (selectedFile) {
+      if (fileToUpload) {
         const urlRes = await fetch('/api/homework/upload-url', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ fileName: selectedFile.name, folder: 'submissions' }),
+          body: JSON.stringify({ fileName: fileToUpload.name, folder: 'submissions' }),
         })
         const urlData = await urlRes.json()
         if (!urlRes.ok) throw new Error(urlData.error || 'Failed to prepare upload')
 
         const uploadRes = await fetch(urlData.signedUrl, {
           method: 'PUT',
-          headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
-          body: selectedFile,
+          headers: { 'Content-Type': fileToUpload.type || 'application/octet-stream' },
+          body: fileToUpload,
         })
         if (!uploadRes.ok) throw new Error('File upload failed')
 
         submissionFileUrl = urlData.publicUrl
-        submissionFileName = selectedFile.name
+        submissionFileName = fileToUpload.name
       }
 
       const res = await fetch('/api/homework', {
@@ -149,6 +276,7 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
       if (!res.ok) throw new Error(data.error || 'Failed to submit homework')
 
       toast.success('Homework submitted successfully!')
+      clearRecording()
       setSubmittingItem(null)
       setStudentResponse('')
       setSelectedFile(null)
@@ -492,15 +620,31 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                     <p className="text-sm text-foreground whitespace-pre-wrap">{item.student_response}</p>
                   )}
                   {item.submission_file_url && (
-                    <a
-                      href={item.submission_file_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>View Submitted File: {item.submission_file_name || 'Attachment'}</span>
-                    </a>
+                    <div className="space-y-2">
+                      {isAudioFile(item.submission_file_name, item.submission_file_url) && (
+                        <div className="bg-white border border-blue-200 rounded-xl p-2.5 space-y-1">
+                          <p className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
+                            <Mic className="h-3.5 w-3.5 text-emerald-700" />
+                            <span>Voice Recording</span>
+                          </p>
+                          <audio
+                            controls
+                            preload="metadata"
+                            src={item.submission_file_url}
+                            className="w-full max-w-md h-10"
+                          />
+                        </div>
+                      )}
+                      <a
+                        href={item.submission_file_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>View Submitted File: {item.submission_file_name || 'Attachment'}</span>
+                      </a>
+                    </div>
                   )}
                 </div>
               )}
@@ -524,7 +668,7 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
           <div className="bg-white rounded-2xl p-5 sm:p-6 max-w-lg w-full border border-border shadow-xl relative my-auto">
             <button
               type="button"
-              onClick={() => setSubmittingItem(null)}
+              onClick={closeSubmitModal}
               className="absolute right-3.5 top-3.5 p-2 hover:bg-muted rounded-lg text-muted-foreground cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -547,14 +691,83 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                 />
               </div>
 
+              {/* Live Voice Recording Option */}
+              <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <Mic className="h-3.5 w-3.5 text-[#1A6B4A]" />
+                    <span>Record Live Voice Answer (optional)</span>
+                  </label>
+                  {isRecording && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-rose-600">
+                      <span className="h-2 w-2 rounded-full bg-rose-600 animate-pulse" />
+                      {formatDuration(recordingSeconds)}
+                    </span>
+                  )}
+                </div>
+
+                {!isRecording && !recordedAudioUrl && (
+                  <button
+                    type="button"
+                    onClick={startRecording}
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border-2 border-dashed border-[#1A6B4A]/40 bg-white hover:bg-emerald-50/60 text-[#1A6B4A] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Mic className="h-4 w-4" />
+                    <span>Start Voice Recording</span>
+                  </button>
+                )}
+
+                {isRecording && (
+                  <button
+                    type="button"
+                    onClick={stopRecording}
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  >
+                    <Square className="h-4 w-4 fill-white" />
+                    <span>Stop Recording ({formatDuration(recordingSeconds)})</span>
+                  </button>
+                )}
+
+                {!isRecording && recordedAudioUrl && (
+                  <div className="space-y-2 bg-white p-2.5 rounded-xl border border-emerald-200">
+                    <audio controls src={recordedAudioUrl} className="w-full h-10" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-800">
+                        Voice recording ready ({formatDuration(recordingSeconds)})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={startRecording}
+                          className="text-xs font-bold text-[#1A6B4A] hover:underline cursor-pointer"
+                        >
+                          Re-record
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearRecording}
+                          className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1.5">
-                  Attach File (Photo, PDF, Document, or Audio - optional)
+                  Or Attach File (Photo, PDF, Document, or Audio - optional)
                 </label>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null
+                    if (f) clearRecording()
+                    setSelectedFile(f)
+                  }}
                   className="w-full text-base sm:text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-muted file:text-foreground hover:file:bg-muted/80 cursor-pointer"
                 />
                 {selectedFile && (
@@ -568,7 +781,7 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setSubmittingItem(null)}
+                  onClick={closeSubmitModal}
                   className="min-h-[44px] px-4 py-2 rounded-xl border border-border text-sm font-bold text-foreground hover:bg-muted cursor-pointer"
                 >
                   Cancel
