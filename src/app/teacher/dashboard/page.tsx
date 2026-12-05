@@ -64,6 +64,7 @@ export default function TeacherDashboard() {
   const [scheduleFilter, setScheduleFilter] = useState<'upcoming' | 'pending' | 'completed' | 'all'>('upcoming')
   const [scheduleDatePreset, setScheduleDatePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all')
   const [scheduleDateFilter, setScheduleDateFilter] = useState<string>('')
+  const [showFutureUpcoming, setShowFutureUpcoming] = useState(false)
 
   // Permanent Student Groups state
   const [groups, setGroups] = useState<any[]>([])
@@ -1268,24 +1269,51 @@ export default function TeacherDashboard() {
                     )
                   }
 
-                  return filteredClasses.map((c, index) => {
+                  const getTeacherCountdown = (scheduledAt: string, status: string) => {
+                    if (status === 'completed') {
+                      return { label: 'Completed', tone: 'bg-emerald-100 text-emerald-900 border-emerald-300' }
+                    }
+                    const diffMs = new Date(scheduledAt).getTime() - currentTime
+                    if (diffMs > 0) {
+                      const totalMins = Math.ceil(diffMs / 60000)
+                      if (totalMins < 60) {
+                        return { label: `Starts in ${totalMins} min${totalMins === 1 ? '' : 's'}`, tone: 'bg-amber-100 text-amber-950 border-amber-300' }
+                      }
+                      const hours = Math.floor(totalMins / 60)
+                      const mins = totalMins % 60
+                      return { label: mins > 0 ? `Starts in ${hours}h ${mins}m` : `Starts in ${hours}h`, tone: 'bg-blue-100 text-blue-950 border-blue-300' }
+                    }
+                    if (diffMs >= -60 * 60 * 1000) {
+                      return { label: 'Live Now', tone: 'bg-destructive text-white border-destructive animate-pulse' }
+                    }
+                    return { label: 'Earlier Today', tone: 'bg-muted text-muted-foreground border-border' }
+                  }
+
+                  const renderClassCard = (c: any, index: number, isTodayHighlight = false) => {
                     const parsed = parseClassMetadata(c, allAttendance.find(a => a.class_id === c.id), students.find(s => s.id === c.student_id))
                     const student = students.find(s => s.id === c.student_id)
                     const scheduledMs = new Date(c.scheduled_at).getTime()
                     const isClassTimeReached = scheduledMs <= currentTime
                     const isPastUnmarked = c.status !== 'completed' && scheduledMs < currentTime - 2 * 60 * 60 * 1000
+                    const countdown = isTodayHighlight ? getTeacherCountdown(c.scheduled_at, c.status) : null
                     return (
-                      <AnimatedCard key={c.id} delay={index * 0.03} className="p-0 overflow-hidden hover:border-primary/40 transition-colors rounded-xl border border-border shadow-sm">
+                      <AnimatedCard key={c.id} delay={index * 0.03} className={`p-0 overflow-hidden transition-colors rounded-xl border shadow-sm ${isTodayHighlight ? 'border-emerald-300 bg-gradient-to-r from-white to-emerald-50/40' : 'border-border hover:border-primary/40'}`}>
                         <div className="p-3.5 md:p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                           <div className="flex items-center gap-3.5">
                             <Avatar photoUrl={student?.profile_photo} name={student?.name} size="md" />
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
+                              {countdown && (
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-black rounded-full uppercase tracking-wider border ${countdown.tone}`}>
+                                  <Clock className="h-3 w-3 shrink-0" />
+                                  <span>{countdown.label}</span>
+                                </span>
+                              )}
                               <h4 className="font-bold text-foreground text-sm md:text-base leading-tight">{parsed.title || 'Moral Class Alihsan Academy'}</h4>
                               <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                 <span className="font-bold text-primary">{student?.name || 'Unknown Student'}</span>
                                 <span>•</span>
-                                <div className="inline-flex items-center gap-1">
-                                  <Clock className="h-3.5 w-3.5 text-muted-foreground/70" />
+                                <div className={`inline-flex items-center gap-1 ${isTodayHighlight ? 'px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 font-extrabold' : ''}`}>
+                                  <Clock className={`h-3.5 w-3.5 ${isTodayHighlight ? 'text-emerald-700' : 'text-muted-foreground/70'}`} />
                                   <span>{formatUKTime(c.scheduled_at)} (UK Time)</span>
                                 </div>
                               </div>
@@ -1441,7 +1469,97 @@ export default function TeacherDashboard() {
                         </div>
                       </AnimatedCard>
                     )
-                  })
+                  }
+
+                  if (scheduleFilter === 'upcoming') {
+                    const todayScheduled = filteredClasses.filter(c => new Date(c.scheduled_at).toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) === todayUK)
+                    const futureScheduled = filteredClasses.filter(c => new Date(c.scheduled_at).toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) !== todayUK)
+                    const isFutureExpanded = showFutureUpcoming || scheduleDatePreset !== 'all' || !!scheduleDateFilter
+
+                    const groupedFuture = futureScheduled.reduce<Record<string, any[]>>((acc, cls) => {
+                      const dateLabel = new Date(cls.scheduled_at).toLocaleDateString('en-GB', {
+                        timeZone: 'Europe/London',
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })
+                      if (!acc[dateLabel]) acc[dateLabel] = []
+                      acc[dateLabel].push(cls)
+                      return acc
+                    }, {})
+
+                    return (
+                      <div className="space-y-5">
+                        {/* Today's Scheduled Classes */}
+                        <div className="space-y-3">
+                          <h4 className="text-sm sm:text-base font-black text-foreground flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>Today&apos;s Scheduled Class{todayScheduled.length > 1 ? `es (${todayScheduled.length})` : ''}</span>
+                          </h4>
+                          {todayScheduled.length > 0 ? (
+                            <div className="space-y-3">
+                              {todayScheduled.map((c, idx) => renderClassCard(c, idx, true))}
+                            </div>
+                          ) : (
+                            <AnimatedCard delay={0.05} className="p-6 text-center border-dashed shadow-none bg-white/60">
+                              <p className="text-sm font-bold text-foreground">No classes scheduled for today.</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">When a scheduled class&apos;s date arrives, it will appear here automatically.</p>
+                            </AnimatedCard>
+                          )}
+                        </div>
+
+                        {/* Future Upcoming Classes (Hidden by Default) */}
+                        {futureScheduled.length > 0 && (
+                          <div className="space-y-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowFutureUpcoming(prev => !prev)}
+                              className="w-full bg-white hover:bg-muted/30 border-2 border-border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-xs min-h-[56px]"
+                            >
+                              <div className="flex items-center gap-3 text-left">
+                                <span className="p-2 rounded-xl bg-[#1A6B4A]/10 text-[#1A6B4A]">
+                                  <Calendar className="h-4.5 w-4.5" />
+                                </span>
+                                <div>
+                                  <div className="text-sm sm:text-base font-black text-foreground flex items-center gap-2">
+                                    <span>Upcoming Classes</span>
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-[#1A6B4A]/10 text-[#1A6B4A]">
+                                      {futureScheduled.length}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs font-medium text-muted-foreground">
+                                    {isFutureExpanded ? 'Click to hide future classes' : 'Click to view upcoming classes by date'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="w-9 h-9 rounded-xl bg-muted/60 flex items-center justify-center shrink-0">
+                                <ChevronRight className={`h-5 w-5 text-foreground transition-transform duration-200 ${isFutureExpanded ? 'rotate-90' : ''}`} />
+                              </div>
+                            </button>
+
+                            {isFutureExpanded && (
+                              <div className="space-y-4 pt-1">
+                                {Object.entries(groupedFuture).map(([dateLabel, dayClasses]) => (
+                                  <div key={dateLabel} className="space-y-2.5">
+                                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#1A6B4A] text-white font-extrabold text-xs sm:text-sm shadow-xs">
+                                      <Calendar className="h-4 w-4 text-emerald-200 shrink-0" />
+                                      <span>{dateLabel}</span>
+                                    </div>
+                                    <div className="space-y-3">
+                                      {dayClasses.map((c, idx) => renderClassCard(c, idx, false))}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
+
+                  return filteredClasses.map((c, index) => renderClassCard(c, index, false))
                 })()}
               </div>
             </PageTransition>
