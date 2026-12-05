@@ -50,15 +50,23 @@ export async function GET(request: Request) {
 
     const allClasses = classesData || []
 
-    // Fetch teachers for those classes in parallel
-    const teacherIds = Array.from(new Set(allClasses.map((c: any) => c.teacher_id))).filter(Boolean)
+    // Fetch teachers for those classes and assigned teacher in parallel
+    const teacherIds = Array.from(
+      new Set([
+        ...allClasses.map((c: any) => c.teacher_id),
+        studentProfile?.teacher_id,
+      ])
+    ).filter(Boolean)
     let teacherProfiles: any[] = []
     if (teacherIds.length > 0) {
       const { data: teachers } = await supabaseAdmin
         .from('teacher_profiles')
-        .select('user_id, name, profile_photo')
+        .select('user_id, name, full_name, profile_photo')
         .in('user_id', teacherIds)
-      teacherProfiles = teachers || []
+      teacherProfiles = (teachers || []).map((t: any) => ({
+        ...t,
+        name: t.name || t.full_name || 'Assigned Educator',
+      }))
     }
 
     return NextResponse.json({

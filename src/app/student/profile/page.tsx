@@ -37,43 +37,93 @@ export default function StudentProfilePage() {
 
   useEffect(() => {
     async function fetchProfile() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const headers: Record<string, string> = session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {}
+
+        const res = await fetch('/api/student/profile', { headers, cache: 'no-store' })
+        if (res.ok) {
+          const data = await res.json()
+          const stud = data.studentProfile
+          const meta = data.userMetadata || {}
+          const rawJoined = data.academyJoinedDate
+          let formattedJoined = ''
+          if (rawJoined) {
+            const parsedDt = new Date(rawJoined)
+            if (!isNaN(parsedDt.getTime())) {
+              formattedJoined = format(parsedDt, 'yyyy-MM-dd')
+            }
+          }
+
+          const combined = {
+            registered_email: data.email || '',
+            full_name: stud?.name || meta?.full_name || '',
+            assigned_teacher_name: data.assignedTeacherName || 'Not Assigned',
+            registration_number: stud?.registration_number || '',
+            dob: stud?.dob ? format(parseISO(stud.dob), 'yyyy-MM-dd') : '',
+            guardian_name: stud?.guardian_name || '',
+            guardian_mobile: stud?.guardian_mobile || '',
+            address: stud?.address || '',
+            profile_photo: stud?.profile_photo || '',
+            academy_joined_date: formattedJoined,
+            class_name: stud?.class_name || meta?.class_name || meta?.year || '',
+            year: stud?.year || stud?.class_name || meta?.year || meta?.class_name || '',
+            syllabus: stud?.syllabus || meta?.syllabus || '',
+            term: normalizeTerm(stud?.term || meta?.term) !== 'Unassigned'
+              ? normalizeTerm(stud?.term || meta?.term)
+              : (stud?.term || meta?.term || ''),
+            enrolment_status: stud?.enrolment_status || meta?.enrolment_status || 'ongoing',
+            break_from_date: stud?.break_from_date || '',
+            break_to_date: stud?.break_to_date || '',
+            break_reason: stud?.break_reason || '',
+            last_class_date: stud?.last_class_date || '',
+            stopped_reason: stud?.stopped_reason || ''
+          }
+          setProfile(combined)
+          setCompletion(calculateCompletion(combined))
+          setLoading(false)
+          return
+        }
+      } catch (e) {
+        console.warn('API /api/student/profile fallback triggered:', e)
+      }
+
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      
+
       const { data: stud } = await supabase
         .from('student_profiles')
         .select('*')
         .eq('user_id', user.id)
         .single()
 
-      let teacherName = 'Not Assigned'
-      if (stud?.teacher_id) {
-        const { data: tp } = await supabase
-          .from('teacher_profiles')
-          .select('name')
-          .or(`user_id.eq.${stud.teacher_id},id.eq.${stud.teacher_id}`)
-          .maybeSingle()
-        if (tp?.name) {
-          teacherName = tp.name
+      const rawJoined = stud?.academy_joined_date || stud?.joined_date || stud?.created_at || user.created_at
+      let formattedJoined = ''
+      if (rawJoined) {
+        const parsedDt = new Date(rawJoined)
+        if (!isNaN(parsedDt.getTime())) {
+          formattedJoined = format(parsedDt, 'yyyy-MM-dd')
         }
       }
 
       const combined = {
         registered_email: user.email,
         full_name: stud?.name || user.user_metadata?.full_name || '',
-        assigned_teacher_name: teacherName,
+        assigned_teacher_name: 'Not Assigned',
         registration_number: stud?.registration_number || '',
         dob: stud?.dob ? format(parseISO(stud.dob), 'yyyy-MM-dd') : '',
         guardian_name: stud?.guardian_name || '',
         guardian_mobile: stud?.guardian_mobile || '',
         address: stud?.address || '',
         profile_photo: stud?.profile_photo || '',
-        academy_joined_date: stud?.academy_joined_date ? format(parseISO(stud.academy_joined_date), 'yyyy-MM-dd') : '',
+        academy_joined_date: formattedJoined,
         class_name: stud?.class_name || user.user_metadata?.class_name || user.user_metadata?.year || '',
         year: stud?.year || stud?.class_name || user.user_metadata?.year || user.user_metadata?.class_name || '',
         syllabus: stud?.syllabus || user.user_metadata?.syllabus || '',
-        term: normalizeTerm(stud?.term || user.user_metadata?.term) !== 'Unassigned' 
-          ? normalizeTerm(stud?.term || user.user_metadata?.term) 
+        term: normalizeTerm(stud?.term || user.user_metadata?.term) !== 'Unassigned'
+          ? normalizeTerm(stud?.term || user.user_metadata?.term)
           : (stud?.term || user.user_metadata?.term || ''),
         enrolment_status: stud?.enrolment_status || user.user_metadata?.enrolment_status || 'ongoing',
         break_from_date: stud?.break_from_date || '',
@@ -124,7 +174,7 @@ export default function StudentProfilePage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    // Note: Class / Year and Term are managed strictly by Teachers and Admins to prevent unauthorised alterations
+    // Note: Class / Year, Term, Assigned Teacher, and Academy Joined Date are managed strictly by Admins to prevent unauthorised alterations
     const updatePayload: any = {
       name: profile.full_name,
       dob: profile.dob ? new Date(profile.dob).toISOString() : null,
@@ -132,7 +182,6 @@ export default function StudentProfilePage() {
       guardian_mobile: profile.guardian_mobile,
       address: profile.address,
       profile_photo: profile.profile_photo,
-      academy_joined_date: profile.academy_joined_date ? new Date(profile.academy_joined_date).toISOString() : null,
     }
 
     const { error: studError } = await supabase.from('student_profiles').update(updatePayload).eq('user_id', user.id)
@@ -285,8 +334,13 @@ export default function StudentProfilePage() {
             </div>
 
             <div className="space-y-1.5 sm:space-y-2">
-              <Label className="font-bold text-foreground">Academy Joined Date</Label>
-              <Input type="date" name="academy_joined_date" value={profile.academy_joined_date} onChange={handleChange} className="font-medium bg-white h-11 text-base md:text-sm" />
+              <Label className="flex items-center gap-2 text-muted-foreground font-bold text-xs uppercase tracking-wider">Academy Joined Date</Label>
+              <Input
+                type="date"
+                value={profile.academy_joined_date}
+                disabled
+                className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed"
+              />
             </div>
 
             <div className="space-y-1.5 sm:space-y-2 md:col-span-2 mt-2">
