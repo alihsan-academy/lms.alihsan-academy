@@ -1,11 +1,11 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { LogoutButton } from '@/components/logout-button'
 import { AcademyHeader } from '@/components/academy-header'
-import { Calendar, Plus, BarChart3, Loader2, Video, CheckCircle, Clock, User, Globe, AlertCircle, ChevronDown, Users, Copy, Sparkles, Pencil, X, Download, FileText, CheckCircle2, XCircle, Search, BookOpen, Eye, ChevronLeft, ChevronRight, Menu, RefreshCw, Trash2, CalendarClock } from 'lucide-react'
+import { Calendar, Plus, BarChart3, Loader2, Video, CheckCircle, Clock, User, Globe, AlertCircle, ChevronDown, Users, Copy, Sparkles, Pencil, X, Download, FileText, CheckCircle2, XCircle, Search, BookOpen, Eye, ChevronLeft, ChevronRight, Menu, RefreshCw, Trash2, CalendarClock, Mic, Square } from 'lucide-react'
 import { format, parseISO, addWeeks, isAfter, startOfToday } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -137,6 +137,112 @@ export default function TeacherDashboard() {
   const [deletingClass, setDeletingClass] = useState<any>(null)
   const [deleteApplyGroup, setDeleteApplyGroup] = useState(true)
   const [isDeletingClass, setIsDeletingClass] = useState(false)
+
+  // Live voice recording state for teacher homework assignment
+  const [isHwRecording, setIsHwRecording] = useState(false)
+  const [hwRecordingSeconds, setHwRecordingSeconds] = useState(0)
+  const [hwRecordedAudioUrl, setHwRecordedAudioUrl] = useState<string | null>(null)
+  const [hwRecordedAudioFile, setHwRecordedAudioFile] = useState<File | null>(null)
+  const hwMediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const hwMediaStreamRef = useRef<MediaStream | null>(null)
+  const hwAudioChunksRef = useRef<Blob[]>([])
+  const hwRecordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const cleanupHwRecorder = () => {
+    if (hwRecordingTimerRef.current) {
+      clearInterval(hwRecordingTimerRef.current)
+      hwRecordingTimerRef.current = null
+    }
+    if (hwMediaRecorderRef.current && hwMediaRecorderRef.current.state !== 'inactive') {
+      try {
+        hwMediaRecorderRef.current.stop()
+      } catch {}
+    }
+    if (hwMediaStreamRef.current) {
+      hwMediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      hwMediaStreamRef.current = null
+    }
+    setIsHwRecording(false)
+  }
+
+  const clearHwRecording = () => {
+    cleanupHwRecorder()
+    if (hwRecordedAudioUrl) {
+      URL.revokeObjectURL(hwRecordedAudioUrl)
+    }
+    setHwRecordedAudioUrl(null)
+    setHwRecordedAudioFile(null)
+    setHwRecordingSeconds(0)
+  }
+
+  const startHwRecording = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Voice recording is not supported in this browser.')
+      return
+    }
+    try {
+      clearHwRecording()
+      setHomeworkAttachmentFile(null)
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      hwMediaStreamRef.current = stream
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+      const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t))
+      const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream)
+
+      hwAudioChunksRef.current = []
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          hwAudioChunksRef.current.push(ev.data)
+        }
+      }
+      recorder.onstop = () => {
+        const mime = recorder.mimeType || supportedType || 'audio/webm'
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
+        const blob = new Blob(hwAudioChunksRef.current, { type: mime })
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob)
+          const file = new File([blob], `teacher-homework-voice-${Date.now()}.${ext}`, { type: mime })
+          setHwRecordedAudioUrl(url)
+          setHwRecordedAudioFile(file)
+        }
+        if (hwMediaStreamRef.current) {
+          hwMediaStreamRef.current.getTracks().forEach((t) => t.stop())
+          hwMediaStreamRef.current = null
+        }
+      }
+
+      hwMediaRecorderRef.current = recorder
+      recorder.start()
+      setIsHwRecording(true)
+      setHwRecordingSeconds(0)
+      hwRecordingTimerRef.current = setInterval(() => {
+        setHwRecordingSeconds((prev) => prev + 1)
+      }, 1000)
+    } catch (err) {
+      console.error('Microphone error:', err)
+      toast.error('Could not access microphone. Please allow microphone permission.')
+      cleanupHwRecorder()
+    }
+  }
+
+  const stopHwRecording = () => {
+    if (hwRecordingTimerRef.current) {
+      clearInterval(hwRecordingTimerRef.current)
+      hwRecordingTimerRef.current = null
+    }
+    if (hwMediaRecorderRef.current && hwMediaRecorderRef.current.state !== 'inactive') {
+      hwMediaRecorderRef.current.stop()
+    }
+    setIsHwRecording(false)
+  }
+
+  const formatHwDuration = (secs: number) => {
+    const mins = Math.floor(secs / 60).toString().padStart(2, '0')
+    const rem = (secs % 60).toString().padStart(2, '0')
+    return `${mins}:${rem}`
+  }
 
   const openPostponeModal = (cls: any, parsedMeta: any) => {
     // Format scheduled_at in Europe/London so picker pre-fills with current UK date & time
@@ -436,6 +542,13 @@ export default function TeacherDashboard() {
       return
     }
 
+    if (isHwRecording) {
+      toast.error('Please stop your voice recording before saving.')
+      return
+    }
+
+    const effectiveHwFile = hwRecordedAudioFile || homeworkAttachmentFile
+
     setIsCompleting(true)
     try {
       const response = await fetch('/api/classes/complete', {
@@ -455,7 +568,7 @@ export default function TeacherDashboard() {
       if (!response.ok) throw new Error(result.error || "Failed to save class notes")
 
       // Also create structured Homework Assignment(s) for submission & evaluation workflow
-      if (classHomework.trim()) {
+      if (classHomework.trim() || effectiveHwFile) {
         try {
           const { data: { session } } = await supabase.auth.getSession()
           const authHeaders: Record<string, string> = {
@@ -501,27 +614,27 @@ export default function TeacherDashboard() {
 
           let attachmentUrl: string | null = null
           let attachmentName: string | null = null
-          if (homeworkAttachmentFile) {
+          if (effectiveHwFile) {
             const urlRes = await fetch('/api/homework/upload-url', {
               method: 'POST',
               headers: authHeaders,
-              body: JSON.stringify({ fileName: homeworkAttachmentFile.name, folder: 'assignments' }),
+              body: JSON.stringify({ fileName: effectiveHwFile.name, folder: 'assignments' }),
             })
             const urlData = await urlRes.json()
             if (urlRes.ok && urlData.signedUrl) {
               const putRes = await fetch(urlData.signedUrl, {
                 method: 'PUT',
-                headers: { 'Content-Type': homeworkAttachmentFile.type || 'application/octet-stream' },
-                body: homeworkAttachmentFile,
+                headers: { 'Content-Type': effectiveHwFile.type || 'application/octet-stream' },
+                body: effectiveHwFile,
               })
               if (putRes.ok) {
                 attachmentUrl = urlData.publicUrl
-                attachmentName = homeworkAttachmentFile.name
+                attachmentName = effectiveHwFile.name
               }
             }
           }
 
-          const hwText = classHomework.trim()
+          const hwText = classHomework.trim() || (hwRecordedAudioFile ? 'Voice Homework Assignment (listen to the attached audio)' : 'Homework Assignment (see attached file)')
           const hwTitle = hwText.length > 80 ? `${hwText.slice(0, 77)}...` : hwText
           await fetch('/api/homework', {
             method: 'POST',
@@ -551,6 +664,7 @@ export default function TeacherDashboard() {
       setHomeworkAssignMode('all')
       setHomeworkTargetStudentIds([])
       setHomeworkAttachmentFile(null)
+      clearHwRecording()
       setClassDuration('')
       setCompletionStatus('present')
       
@@ -1854,7 +1968,7 @@ export default function TeacherDashboard() {
                 className="bg-white rounded-2xl p-5 sm:p-6 max-w-md w-full border border-border shadow-xl relative my-auto max-h-[85vh] overflow-y-auto"
               >
                 <button 
-                  onClick={() => setPendingCompleteClass(null)} 
+                  onClick={() => { clearHwRecording(); setPendingCompleteClass(null) }} 
                   className="absolute right-3.5 top-3.5 p-1.5 hover:bg-muted rounded-lg text-muted-foreground transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" />
@@ -1879,9 +1993,6 @@ export default function TeacherDashboard() {
                       <Label className="text-foreground font-bold text-xs uppercase tracking-wider">
                         Assigned Homework / Next Task
                       </Label>
-                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        Visible to Student
-                      </span>
                     </div>
                     <textarea 
                       rows={2}
@@ -1910,10 +2021,79 @@ export default function TeacherDashboard() {
                         </Label>
                         <input
                           type="file"
-                          onChange={(e) => setHomeworkAttachmentFile(e.target.files?.[0] || null)}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null
+                            if (f) clearHwRecording()
+                            setHomeworkAttachmentFile(f)
+                          }}
                           className="w-full text-xs file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-muted file:text-foreground cursor-pointer"
                         />
                       </div>
+                    </div>
+
+                    {/* Live Voice Recording for Homework Instructions */}
+                    <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2 mt-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5">
+                          <Mic className="h-3.5 w-3.5 text-[#1A6B4A]" />
+                          <span>Record Voice Instruction (Optional)</span>
+                        </span>
+                        {isHwRecording && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-black text-rose-600">
+                            <span className="h-2 w-2 rounded-full bg-rose-600 animate-pulse" />
+                            {formatHwDuration(hwRecordingSeconds)}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isHwRecording && !hwRecordedAudioUrl && (
+                        <button
+                          type="button"
+                          onClick={startHwRecording}
+                          className="w-full min-h-[40px] px-3 py-2 rounded-xl border-2 border-dashed border-[#1A6B4A]/40 bg-white hover:bg-emerald-50/60 text-[#1A6B4A] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          <span>Start Voice Recording</span>
+                        </button>
+                      )}
+
+                      {isHwRecording && (
+                        <button
+                          type="button"
+                          onClick={stopHwRecording}
+                          className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                        >
+                          <Square className="h-3.5 w-3.5 fill-white" />
+                          <span>Stop Recording ({formatHwDuration(hwRecordingSeconds)})</span>
+                        </button>
+                      )}
+
+                      {!isHwRecording && hwRecordedAudioUrl && (
+                        <div className="space-y-2 bg-white p-2 rounded-xl border border-emerald-200">
+                          <audio controls src={hwRecordedAudioUrl} className="w-full h-9" />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-emerald-800">
+                              Voice note ready ({formatHwDuration(hwRecordingSeconds)})
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={startHwRecording}
+                                className="text-xs font-bold text-[#1A6B4A] hover:underline cursor-pointer"
+                              >
+                                Re-record
+                              </button>
+                              <button
+                                type="button"
+                                onClick={clearHwRecording}
+                                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Group Class Assignment Target Selector */}
@@ -2012,35 +2192,20 @@ export default function TeacherDashboard() {
                     />
                   </div>
 
-                  {/* Real Class Duration (Read-Only, Auto-Verified) */}
+                  {/* Class Time / Duration */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-foreground font-bold text-xs uppercase tracking-wider">
-                        Real Class Duration (Minutes)
-                      </Label>
-                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        Auto-Verified • Read-Only
-                      </span>
-                    </div>
+                    <Label className="text-foreground font-bold text-xs uppercase tracking-wider">
+                      Class Time
+                    </Label>
                     <div className="flex items-center justify-between px-3.5 h-11 rounded-xl border-2 border-border/80 bg-muted/40 text-sm font-bold text-foreground select-none">
                       <div className="flex items-center gap-2">
                         <Clock className="h-4 w-4 text-emerald-700 shrink-0" />
                         <span>
-                          {typeof classDuration === 'number' && classDuration > 0
-                            ? `${classDuration} mins`
-                            : 'Auto-counted via Google Meet'}
+                          {formatUKTime(pendingCompleteClass.scheduled_at)} (UK Time)
+                          {typeof classDuration === 'number' && classDuration > 0 ? ` · ${classDuration} mins` : ''}
                         </span>
                       </div>
-                      <span className="text-[10px] font-semibold text-muted-foreground">
-                        Threshold: 20m min
-                      </span>
                     </div>
-                    {typeof classDuration === 'number' && classDuration < 20 && classDuration > 0 && (
-                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 p-2 rounded-lg font-medium flex items-center gap-1.5">
-                        <AlertCircle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
-                        <span>Below 20m threshold: This session will be flagged as a short class in attendance reports.</span>
-                      </p>
-                    )}
                   </div>
 
                   {/* Automated Attendance Banner */}
@@ -2056,7 +2221,7 @@ export default function TeacherDashboard() {
                       type="button"
                       variant="ghost" 
                       className="flex-1 border-2 border-border" 
-                      onClick={() => setPendingCompleteClass(null)}
+                      onClick={() => { clearHwRecording(); setPendingCompleteClass(null) }}
                     >
                       Cancel
                     </BouncyButton>

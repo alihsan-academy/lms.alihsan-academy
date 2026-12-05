@@ -598,7 +598,21 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
               )}
 
               {item.attachment_url && (
-                <div>
+                <div className="space-y-2">
+                  {isAudioFile(item.attachment_name, item.attachment_url) && (
+                    <div className="bg-teal-50/70 border border-teal-200 rounded-xl p-2.5 space-y-1">
+                      <p className="text-[11px] font-bold text-teal-900 flex items-center gap-1.5">
+                        <Mic className="h-3.5 w-3.5 text-teal-700" />
+                        <span>Teacher Voice Instruction</span>
+                      </p>
+                      <audio
+                        controls
+                        preload="metadata"
+                        src={item.attachment_url}
+                        className="w-full max-w-md h-10"
+                      />
+                    </div>
+                  )}
                   <a
                     href={item.attachment_url}
                     target="_blank"
