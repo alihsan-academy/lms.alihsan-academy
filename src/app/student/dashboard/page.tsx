@@ -32,7 +32,7 @@ export default function StudentDashboard() {
   const supabase = createClient()
 
   // State data
-  const [todayClass, setTodayClass] = useState<any>(null)
+  const [todayClasses, setTodayClasses] = useState<any[]>([])
   const [upcomingClasses, setUpcomingClasses] = useState<any[]>([])
   const [allClasses, setAllClasses] = useState<any[]>([])
   const [attendanceRecords, setAttendanceRecords] = useState<any[]>([])
@@ -139,20 +139,21 @@ export default function StudentDashboard() {
       const now = new Date()
       const todayUK = now.toLocaleDateString('en-GB', { timeZone: 'Europe/London' })
 
-      const todayClasses = classesData.filter((c: any) => {
+      const todayList = classesData.filter((c: any) => {
         const classDateUK = new Date(c.scheduled_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })
         return classDateUK === todayUK 
       })
-      todayClasses.sort((a: any, b: any) => (a.status === 'scheduled' ? -1 : 1))
+      todayList.sort((a: any, b: any) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
 
       const upcoming = classesData.filter((c: any) => {
         const classTime = new Date(c.scheduled_at)
         return classTime > now 
           && c.status === 'scheduled'
-          && !todayClasses.find((tc: any) => tc.id === c.id)
+          && !todayList.find((tc: any) => tc.id === c.id)
       })
+      upcoming.sort((a: any, b: any) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
 
-      setTodayClass(todayClasses[0] || null)
+      setTodayClasses(todayList)
       setUpcomingClasses(upcoming)
 
     } catch (err) {
@@ -376,7 +377,7 @@ export default function StudentDashboard() {
         <AnimatePresence mode="wait">
           {activeTab === 'home' && (
             <PageTransition key="home">
-              <HomeTab studentName={studentName} todayClass={todayClass} upcomingClasses={upcomingClasses} teachers={teachers} onRefresh={fetchClasses} />
+              <HomeTab studentName={studentName} todayClasses={todayClasses} upcomingClasses={upcomingClasses} teachers={teachers} onRefresh={fetchClasses} />
             </PageTransition>
           )}
           {activeTab === 'attendance' && (
@@ -462,7 +463,15 @@ export default function StudentDashboard() {
   )
 }
 
-function HomeTab({ studentName, todayClass, upcomingClasses, teachers, onRefresh }: { studentName: string, todayClass: any, upcomingClasses: any[], teachers: any[], onRefresh: () => void }) {
+function HomeTab({ studentName, todayClasses, upcomingClasses, teachers, onRefresh }: { studentName: string, todayClasses: any[], upcomingClasses: any[], teachers: any[], onRefresh: () => void }) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [showUpcoming, setShowUpcoming] = useState(false)
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15000)
+    return () => clearInterval(timer)
+  }, [])
+
   const formatUKTime = (scheduledAt: string) => {
     return new Date(scheduledAt).toLocaleString('en-GB', {
       timeZone: 'Europe/London',
@@ -473,6 +482,51 @@ function HomeTab({ studentName, todayClass, upcomingClasses, teachers, onRefresh
       minute: '2-digit',
       hour12: true
     })
+  }
+
+  const formatUKDateOnly = (scheduledAt: string) => {
+    return new Date(scheduledAt).toLocaleDateString('en-GB', {
+      timeZone: 'Europe/London',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+  }
+
+  const formatUKClockOnly = (scheduledAt: string) => {
+    return new Date(scheduledAt).toLocaleTimeString('en-GB', {
+      timeZone: 'Europe/London',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+  }
+
+  const getCountdownInfo = (scheduledAt: string, status: string) => {
+    if (status === 'completed') {
+      return { label: 'Completed', tone: 'bg-emerald-100 text-emerald-900 border-emerald-300' }
+    }
+    const diffMs = new Date(scheduledAt).getTime() - nowMs
+    if (diffMs > 0) {
+      const totalMins = Math.ceil(diffMs / 60000)
+      if (totalMins < 60) {
+        return {
+          label: `Starts in ${totalMins} min${totalMins === 1 ? '' : 's'}`,
+          tone: 'bg-amber-100 text-amber-950 border-amber-300',
+        }
+      }
+      const hours = Math.floor(totalMins / 60)
+      const mins = totalMins % 60
+      return {
+        label: mins > 0 ? `Starts in ${hours}h ${mins}m` : `Starts in ${hours}h`,
+        tone: 'bg-blue-100 text-blue-950 border-blue-300',
+      }
+    }
+    if (diffMs >= -60 * 60 * 1000) {
+      return { label: 'Live Now', tone: 'bg-destructive text-white border-destructive animate-pulse' }
+    }
+    return { label: 'Earlier Today', tone: 'bg-muted text-muted-foreground border-border' }
   }
 
   const quotes = [
@@ -529,73 +583,79 @@ function HomeTab({ studentName, todayClass, upcomingClasses, teachers, onRefresh
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-2xl font-black text-foreground flex items-center gap-3">
             <span className="bg-primary/20 p-2 rounded-xl text-primary"><Calendar className="h-6 w-6" /></span>
-            Today's Class
+            <span>Today&apos;s Class{todayClasses.length > 1 ? `es (${todayClasses.length})` : ''}</span>
           </h3>
-          <button onClick={onRefresh} className="text-sm font-bold text-primary hover:text-primary/80 transition-colors bg-primary/10 px-3 py-1.5 rounded-full">
+          <button onClick={() => onRefresh()} className="text-sm font-bold text-primary hover:text-primary/80 transition-colors bg-primary/10 px-3 py-1.5 rounded-full cursor-pointer min-h-[40px]">
             ↻ Refresh
           </button>
         </div>
 
-        {todayClass ? (
-          <AnimatedCard delay={0.3} className="p-5 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5 md:gap-6 bg-gradient-to-r from-card to-blue-50/50 border-primary/20">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
-              {(() => {
-                const teacher = teachers.find(t => t.user_id === todayClass.teacher_id);
-                return (
-                  <>
+        {todayClasses.length > 0 ? (
+          <div className="space-y-4">
+            {todayClasses.map((cls, idx) => {
+              const teacher = teachers.find(t => t.user_id === cls.teacher_id)
+              const countdown = getCountdownInfo(cls.scheduled_at, cls.status)
+              return (
+                <AnimatedCard key={cls.id || idx} delay={0.1 + idx * 0.08} className="p-5 md:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5 md:gap-6 bg-gradient-to-r from-card to-blue-50/50 border-primary/20">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
                     <Avatar photoUrl={teacher?.profile_photo} name={teacher?.name} size="lg" />
-                    <div className="space-y-1">
-                      <span className="inline-block px-3 py-1 bg-destructive text-white text-[10px] font-black rounded-full uppercase tracking-widest shadow-sm animate-pulse mb-1">Live Today</span>
-                      <h4 className="font-black text-xl sm:text-2xl md:text-3xl text-foreground">{todayClass.title || 'Moral Class Alihsan Academy'}</h4>
-                      <p className="text-sm font-bold text-primary">Teacher {teacher?.name || 'Assigned'}</p>
-                      <div className="text-muted-foreground font-semibold mt-1.5 flex items-center gap-2 text-xs sm:text-sm">
-                        <Clock className="h-4 w-4 shrink-0" />
-                        <span>{formatUKTime(todayClass.scheduled_at)} (UK Time)</span>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-black rounded-full uppercase tracking-wider border shadow-xs ${countdown.tone}`}>
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span>{countdown.label}</span>
+                        </span>
                       </div>
-                      {todayClass.homework && (
-                        <div className="mt-3 text-xs sm:text-sm font-medium bg-amber-50 text-amber-950 p-2.5 rounded-xl border border-amber-200 flex items-start gap-2 max-w-md">
+                      <h4 className="font-black text-xl sm:text-2xl text-foreground">{cls.title || 'Moral Class Alihsan Academy'}</h4>
+                      <p className="text-sm font-bold text-primary">Teacher {teacher?.name || 'Assigned'}</p>
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-extrabold text-xs sm:text-sm">
+                        <Calendar className="h-4 w-4 text-emerald-700 shrink-0" />
+                        <span>{formatUKTime(cls.scheduled_at)} (UK Time)</span>
+                      </div>
+                      {cls.homework && (
+                        <div className="mt-2 text-xs sm:text-sm font-medium bg-amber-50 text-amber-950 p-2.5 rounded-xl border border-amber-200 flex items-start gap-2 max-w-md">
                           <BookOpen className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
                           <div>
                             <span className="font-bold text-amber-900">Assigned Homework:</span>{' '}
-                            <span>{todayClass.homework}</span>
+                            <span>{cls.homework}</span>
                           </div>
                         </div>
                       )}
                     </div>
-                  </>
-                )
-              })()}
-            </div>
-            {todayClass.status === 'completed' && (todayClass.actual_recording_url || todayClass.recording_url?.startsWith('http')) ? (
-              <a 
-                href={todayClass.actual_recording_url || todayClass.recording_url} 
-                target="_blank" 
-                rel="noreferrer"
-                className="w-full sm:w-auto bg-[#1E293B] hover:bg-[#0F172A] text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-2 text-center whitespace-nowrap min-h-[44px]"
-              >
-                <Video className="h-4 w-4" />
-                Watch Recording
-              </a>
-            ) : todayClass.status === 'completed' ? (
-              <div className="w-full sm:w-auto bg-muted text-muted-foreground px-4 py-2.5 rounded-lg font-medium text-xs text-center border border-border">
-                Class completed.
-              </div>
-            ) : todayClass.meet_link ? (
-              <a 
-                href={todayClass.meet_link} 
-                target="_blank" 
-                rel="noreferrer"
-                className="w-full sm:w-auto bg-[#0D4A47] hover:bg-[#083836] text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-2 text-center whitespace-nowrap shadow-sm min-h-[44px]"
-              >
-                <Video className="h-4 w-4" />
-                Join Class
-              </a>
-            ) : (
-              <div className="w-full sm:w-auto bg-muted text-muted-foreground px-4 py-2.5 rounded-lg font-medium text-xs text-center border border-border">
-                Link arriving soon...
-              </div>
-            )}
-          </AnimatedCard>
+                  </div>
+                  {cls.status === 'completed' && (cls.actual_recording_url || cls.recording_url?.startsWith('http')) ? (
+                    <a 
+                      href={cls.actual_recording_url || cls.recording_url} 
+                      target="_blank" 
+                      rel="noreferrer"
+                      className="w-full sm:w-auto bg-[#1E293B] hover:bg-[#0F172A] text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-2 text-center whitespace-nowrap min-h-[44px]"
+                    >
+                      <Video className="h-4 w-4" />
+                      Watch Recording
+                    </a>
+                  ) : cls.status === 'completed' ? (
+                    <div className="w-full sm:w-auto bg-muted text-muted-foreground px-4 py-2.5 rounded-lg font-medium text-xs text-center border border-border">
+                      Class completed.
+                    </div>
+                  ) : cls.meet_link ? (
+                    <a 
+                      href={cls.meet_link} 
+                      target="_blank" 
+                      rel="noreferrer"
+                      className="w-full sm:w-auto bg-[#0D4A47] hover:bg-[#083836] text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-2 text-center whitespace-nowrap shadow-sm min-h-[44px]"
+                    >
+                      <Video className="h-4 w-4" />
+                      Join Class
+                    </a>
+                  ) : (
+                    <div className="w-full sm:w-auto bg-muted text-muted-foreground px-4 py-2.5 rounded-lg font-medium text-xs text-center border border-border">
+                      Link arriving soon...
+                    </div>
+                  )}
+                </AnimatedCard>
+              )
+            })}
+          </div>
         ) : (
           <AnimatedCard delay={0.3} className="p-10 text-center flex flex-col items-center justify-center border-dashed border-border bg-transparent shadow-none">
             <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mb-6">
@@ -608,48 +668,86 @@ function HomeTab({ studentName, todayClass, upcomingClasses, teachers, onRefresh
       </section>
 
       <section>
-        <h3 className="text-2xl font-black text-foreground mb-4 flex items-center gap-3">
-          <span className="bg-secondary/20 p-2 rounded-xl text-secondary"><Clock className="h-6 w-6" /></span>
-          Upcoming Classes
-        </h3>
-        {upcomingClasses.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {upcomingClasses.map((c, i) => {
-              const teacher = teachers.find(t => t.user_id === c.teacher_id);
-              return (
-                <AnimatedCard key={i} delay={0.4 + (i * 0.1)} className="p-5 flex items-center justify-between hover:border-primary/50">
-                  <div className="flex items-center gap-4">
-                    <Avatar photoUrl={teacher?.profile_photo} name={teacher?.name} size="md" />
-                    <div>
-                      <h4 className="font-bold text-foreground text-lg leading-tight">{c.title || 'Moral Class Alihsan Academy'}</h4>
-                      <p className="text-xs font-bold text-primary mb-1">{teacher?.name || 'Teacher'}</p>
-                      <p className="font-semibold text-muted-foreground text-xs flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5" />
-                        <span>{formatUKTime(c.scheduled_at)}</span>
-                      </p>
-                    </div>
-                  </div>
-                  {c.meet_link && (
-                    <div className="flex flex-col items-end gap-1">
-                      <a 
-                        href={c.meet_link}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
-                      >
-                        <Video className="h-3.5 w-3.5" />
-                        Join Class
-                      </a>
-                    </div>
-                  )}
-                </AnimatedCard>
-              )
-            })}
+        <button
+          type="button"
+          onClick={() => setShowUpcoming(prev => !prev)}
+          className="w-full bg-white hover:bg-muted/30 border-2 border-border rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-xs min-h-[60px]"
+        >
+          <div className="flex items-center gap-3">
+            <span className="bg-secondary/20 p-2 rounded-xl text-secondary"><Clock className="h-5 w-5" /></span>
+            <div className="text-left">
+              <h3 className="text-lg sm:text-xl font-black text-foreground flex items-center gap-2">
+                <span>Upcoming Classes</span>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#1A6B4A]/10 text-[#1A6B4A]">
+                  {upcomingClasses.length}
+                </span>
+              </h3>
+              <p className="text-xs font-medium text-muted-foreground">
+                {showUpcoming ? 'Click to hide upcoming schedule' : 'Click the arrow to view upcoming classes by date'}
+              </p>
+            </div>
           </div>
-        ) : (
-          <AnimatedCard delay={0.4} className="p-8 text-center text-muted-foreground font-medium border-dashed bg-transparent shadow-none">
-            No upcoming classes scheduled right now.
-          </AnimatedCard>
+          <div className="w-10 h-10 rounded-xl bg-muted/60 flex items-center justify-center shrink-0">
+            <ChevronRight className={`h-5 w-5 text-foreground transition-transform duration-200 ${showUpcoming ? 'rotate-90' : ''}`} />
+          </div>
+        </button>
+
+        {showUpcoming && (
+          <div className="mt-4 space-y-4">
+            {upcomingClasses.length > 0 ? (() => {
+              const groupedByDate = upcomingClasses.reduce<Record<string, any[]>>((acc, cls) => {
+                const dateKey = formatUKDateOnly(cls.scheduled_at)
+                if (!acc[dateKey]) acc[dateKey] = []
+                acc[dateKey].push(cls)
+                return acc
+              }, {})
+
+              return Object.entries(groupedByDate).map(([dateLabel, dayClasses]) => (
+                <div key={dateLabel} className="space-y-2.5">
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#1A6B4A] text-white font-extrabold text-xs sm:text-sm shadow-xs">
+                    <Calendar className="h-4 w-4 text-emerald-200 shrink-0" />
+                    <span>{dateLabel}</span>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {dayClasses.map((c, i) => {
+                      const teacher = teachers.find(t => t.user_id === c.teacher_id)
+                      return (
+                        <AnimatedCard key={c.id || i} delay={i * 0.05} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-primary/50">
+                          <div className="flex items-center gap-3.5">
+                            <Avatar photoUrl={teacher?.profile_photo} name={teacher?.name} size="md" />
+                            <div className="space-y-1">
+                              <h4 className="font-bold text-foreground text-base leading-tight">{c.title || 'Moral Class Alihsan Academy'}</h4>
+                              <p className="text-xs font-bold text-primary">{teacher?.name || 'Teacher'}</p>
+                              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 font-extrabold text-xs">
+                                <Clock className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                                <span>{formatUKClockOnly(c.scheduled_at)} (UK Time)</span>
+                              </div>
+                            </div>
+                          </div>
+                          {c.meet_link && (
+                            <a 
+                              href={c.meet_link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="w-full sm:w-auto min-h-[44px] bg-[#0D4A47] hover:bg-[#083836] text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+                            >
+                              <Video className="h-3.5 w-3.5" />
+                              Join Class
+                            </a>
+                          )}
+                        </AnimatedCard>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))
+            })() : (
+              <AnimatedCard delay={0.1} className="p-8 text-center text-muted-foreground font-medium border-dashed bg-transparent shadow-none">
+                No upcoming classes scheduled right now.
+              </AnimatedCard>
+            )}
+          </div>
         )}
       </section>
     </div>
