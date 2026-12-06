@@ -72,7 +72,7 @@ export function AdminAttendanceManager({
 
   // Search queries
   const [teacherSearchQuery, setTeacherSearchQuery] = useState('')
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || '')
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>('all')
   const [teacherStudentsSearchQuery, setTeacherStudentsSearchQuery] = useState('')
 
   const [studentSearchQuery, setStudentSearchQuery] = useState('')
@@ -112,27 +112,38 @@ export function AdminAttendanceManager({
     )
   })
 
-  // Selected teacher
-  const currentTeacher = teachers.find((t) => t.id === selectedTeacherId) || filteredTeachers[0]
+  // Selected teacher ('all' or specific teacher)
+  const isAllTeachers = selectedTeacherId === 'all' || !selectedTeacherId
+  const currentTeacher = isAllTeachers ? null : (teachers.find((t) => t.id === selectedTeacherId) || null)
 
-  // Students under the selected teacher (by assigned teacher_id or having classes conducted by this teacher)
+  // Students under the selected teacher (or all teachers when 'all' is selected)
   const studentsUnderTeacher = useMemo(() => {
+    if (isAllTeachers) {
+      if (!teacherSearchQuery.trim()) return students
+      const matchingTeacherIds = new Set(filteredTeachers.map((t) => t.id))
+      return students.filter((s) =>
+        (s.teacher_id && matchingTeacherIds.has(s.teacher_id)) ||
+        classes.some((c: any) => c.teacher_id && matchingTeacherIds.has(c.teacher_id) && c.student_id === s.id)
+      )
+    }
     if (!currentTeacher) return []
     return students.filter((s) => 
       s.teacher_id === currentTeacher.id || 
       classes.some((c: any) => c.teacher_id === currentTeacher.id && c.student_id === s.id)
     )
-  }, [currentTeacher, students, classes])
+  }, [isAllTeachers, currentTeacher, students, classes, teacherSearchQuery, filteredTeachers])
 
-  // Compute breakdown for each student under this teacher, within the selected dateRange
+  // Compute breakdown for each student under this teacher (or all teachers), within the selected dateRange
   const teacherStudentsBreakdown = useMemo(() => {
-    if (!currentTeacher) return []
+    if (!isAllTeachers && !currentTeacher) return []
     return studentsUnderTeacher.map((s) => {
-      // Classes strictly conducted between THIS teacher and THIS student
-      const studentTeacherClasses = classes.filter((c: any) => 
-        c.student_id === s.id && 
-        (c.teacher_id === currentTeacher.id || (!c.teacher_id && s.teacher_id === currentTeacher.id))
-      )
+      // Classes strictly conducted between THIS teacher and THIS student (or all classes if All Teachers)
+      const studentTeacherClasses = isAllTeachers
+        ? classes.filter((c: any) => c.student_id === s.id)
+        : classes.filter((c: any) => 
+            c.student_id === s.id && 
+            (c.teacher_id === currentTeacher!.id || (!c.teacher_id && s.teacher_id === currentTeacher!.id))
+          )
       const summary = calculateStudentAttendanceSummary(studentTeacherClasses, attendance, s, dateRange)
 
       let remarks = ''
@@ -295,7 +306,7 @@ export function AdminAttendanceManager({
 
   // Handler: Export teacher summary PDF
   const handleDownloadTeacherPDF = () => {
-    if (!currentTeacher) return
+    if (!isAllTeachers && !currentTeacher) return
     try {
       setIsExportingPDF(true)
       let totalTeacherMinutes = 0
@@ -309,8 +320,8 @@ export function AdminAttendanceManager({
 
       generateTeacherAttendancePDF({
         teacher: {
-          name: currentTeacher.name,
-          email: currentTeacher.email,
+          name: isAllTeachers ? 'All Teachers' : currentTeacher!.name,
+          email: isAllTeachers ? `${teachers.length} Educators` : currentTeacher!.email,
           total_students: studentsUnderTeacher.length,
         },
         periodLabel: dateRange.label,
@@ -340,7 +351,7 @@ export function AdminAttendanceManager({
           durationRate: item.summary?.durationFulfillmentRate || 0,
         })),
       })
-      toast.success(`PDF downloaded for Teacher ${currentTeacher.name}`)
+      toast.success(`PDF downloaded for ${isAllTeachers ? 'All Teachers' : `Teacher ${currentTeacher!.name}`}`)
     } catch (e: any) {
       toast.error('Failed to generate PDF: ' + e.message)
     } finally {
@@ -502,16 +513,19 @@ export function AdminAttendanceManager({
                 />
               </div>
 
-              {/* Comprehensive Dropdown to pick from all teachers */}
-              <div className="relative min-w-[220px]">
+              {/* Comprehensive Dropdown to pick All Teachers or an individual teacher */}
+              <div className="relative min-w-[240px]">
                 <select
-                  value={currentTeacher?.id || ''}
+                  value={isAllTeachers ? 'all' : (currentTeacher?.id || 'all')}
                   onChange={(e) => {
                     setSelectedTeacherId(e.target.value)
                   }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-border font-semibold text-xs bg-white text-foreground outline-none focus:border-primary cursor-pointer appearance-none pr-8"
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border border-border font-semibold text-base sm:text-xs bg-white text-foreground outline-none focus:border-primary cursor-pointer appearance-none pr-8"
                 >
-                  {teachers.map((t) => {
+                  <option value="all">
+                    All Teachers ({teachers.length} educators · {students.length} students)
+                  </option>
+                  {filteredTeachers.map((t) => {
                     const studentCount = students.filter(
                       (s) => s.teacher_id === t.id || classes.some((c: any) => c.teacher_id === t.id && c.student_id === s.id)
                     ).length
@@ -525,44 +539,34 @@ export function AdminAttendanceManager({
                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
               </div>
             </div>
-
-            {/* Teacher selector pills */}
-            <div className="flex flex-wrap items-center gap-1.5 max-w-xl overflow-x-auto scrollbar-none py-0.5">
-              {filteredTeachers.slice(0, 5).map((t) => {
-                const isSelected = (currentTeacher?.id === t.id)
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setSelectedTeacherId(t.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer ${
-                      isSelected
-                        ? 'border-primary bg-primary/10 text-primary font-bold shadow-xs'
-                        : 'border-border bg-white text-muted-foreground hover:border-primary/40'
-                    }`}
-                  >
-                    <Avatar photoUrl={t.profile_photo} name={t.name} size="sm" className="w-5 h-5 text-[9px]" />
-                    <span className="truncate max-w-[120px]">{t.name}</span>
-                  </button>
-                )
-              })}
-            </div>
           </div>
 
-          {currentTeacher ? (
+          {(isAllTeachers || currentTeacher) ? (
             <div className="space-y-3 sm:space-y-3.5">
               {/* Teacher Summary Header Card - Compact & Modern */}
               <div className="bg-white px-4 py-3 rounded-xl border-2 border-border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <Avatar photoUrl={currentTeacher.profile_photo} name={currentTeacher.name} size="md" className="w-11 h-11 text-sm border shadow-xs" />
+                  {isAllTeachers ? (
+                    <div className="w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center font-black text-sm border border-primary/20 shrink-0">
+                      ALL
+                    </div>
+                  ) : (
+                    <Avatar photoUrl={currentTeacher!.profile_photo} name={currentTeacher!.name} size="md" className="w-11 h-11 text-sm border shadow-xs" />
+                  )}
                   <div>
                     <div className="flex items-center gap-2">
-                      <h4 className="text-base sm:text-lg font-black text-foreground leading-tight">{currentTeacher.name}</h4>
+                      <h4 className="text-base sm:text-lg font-black text-foreground leading-tight">
+                        {isAllTeachers ? 'All Teachers' : currentTeacher!.name}
+                      </h4>
                       <span className="text-[9px] font-black uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
-                        Teacher Overview
+                        {isAllTeachers ? 'Academy Overview' : 'Teacher Overview'}
                       </span>
                     </div>
                     <p className="text-xs font-medium text-muted-foreground mt-0.5">
-                      {currentTeacher.email || 'No email registered'} · Assigned Students: <strong className="text-foreground font-bold">{studentsUnderTeacher.length}</strong>
+                      {isAllTeachers
+                        ? `${teachers.length} Educators · Total Students: `
+                        : `${currentTeacher!.email || 'No email registered'} · Assigned Students: `}
+                      <strong className="text-foreground font-bold">{studentsUnderTeacher.length}</strong>
                     </p>
                   </div>
                 </div>
@@ -630,7 +634,7 @@ export function AdminAttendanceManager({
                 <div className="p-3 sm:p-3.5 border-b-2 border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/20">
                   <div>
                     <h4 className="font-black text-foreground text-base sm:text-lg flex items-center gap-2">
-                      <span>Students Under {currentTeacher.name}</span>
+                      <span>Students Under {isAllTeachers ? 'All Teachers' : currentTeacher!.name}</span>
                       <span className="text-primary font-bold text-xs bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
                         {studentsUnderTeacher.length} {studentsUnderTeacher.length === 1 ? 'Student' : 'Students'}
                       </span>

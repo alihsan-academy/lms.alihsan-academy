@@ -162,10 +162,22 @@ export default function StudentProfilePage() {
     }
     
     const { data: urlData } = supabase.storage.from('profiles').getPublicUrl(fileName)
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      const { error: dbErr } = await supabase
+        .from('student_profiles')
+        .update({ profile_photo: urlData.publicUrl })
+        .eq('user_id', user.id)
+      if (dbErr) {
+        toast.error('Photo uploaded, but failed to save to profile.')
+        setSaving(false)
+        return
+      }
+    }
     const updatedProfile = { ...profile, profile_photo: urlData.publicUrl }
     setProfile(updatedProfile)
     setCompletion(calculateCompletion(updatedProfile))
-    toast.success('Photo uploaded successfully.')
+    toast.success('Profile photo updated!')
     setSaving(false)
   }
 
