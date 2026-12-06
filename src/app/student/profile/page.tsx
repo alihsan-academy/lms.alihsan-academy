@@ -229,10 +229,6 @@ export default function StudentProfilePage() {
               <span className="text-2xl sm:text-3xl font-bold text-[#0D4A47]">{profile.full_name?.charAt(0) || 'U'}</span>
             )}
           </div>
-          <label className="absolute bottom-0 right-0 p-2 bg-[#E8A020] rounded-full text-white cursor-pointer hover:bg-[#D97706] transition-colors shadow-sm border-2 border-white w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center">
-            <Upload className="h-3.5 w-3.5" />
-            <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={saving} />
-          </label>
         </div>
         
         <h3 className="text-lg sm:text-xl font-bold z-10">{profile.full_name || 'Your Name'}</h3>
