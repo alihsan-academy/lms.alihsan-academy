@@ -296,28 +296,28 @@ export default function StudentProfilePage() {
             </div>
 
             <div className="space-y-1.5 sm:space-y-2">
-              <Label className="font-bold text-foreground">Full Name</Label>
-              <Input name="full_name" value={profile.full_name} onChange={handleChange} placeholder="Enter your full name" className="font-medium bg-white h-11 text-base md:text-sm" />
+              <Label className="text-muted-foreground font-bold text-xs uppercase tracking-wider">Full Name</Label>
+              <Input name="full_name" value={profile.full_name} disabled className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed" />
             </div>
 
             <div className="space-y-1.5 sm:space-y-2">
-              <Label className="font-bold text-foreground">Date of Birth</Label>
-              <Input type="date" name="dob" value={profile.dob} onChange={handleChange} className="font-medium bg-white h-11 text-base md:text-sm" />
+              <Label className="text-muted-foreground font-bold text-xs uppercase tracking-wider">Date of Birth</Label>
+              <Input type="date" name="dob" value={profile.dob} disabled className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed" />
             </div>
 
             <div className="space-y-1.5 sm:space-y-2">
-              <Label className="font-bold text-foreground">Guardian Name</Label>
-              <Input name="guardian_name" value={profile.guardian_name} onChange={handleChange} placeholder="Father/Guardian name" className="font-medium bg-white h-11 text-base md:text-sm" />
+              <Label className="text-muted-foreground font-bold text-xs uppercase tracking-wider">Guardian Name</Label>
+              <Input name="guardian_name" value={profile.guardian_name || 'Not Provided'} disabled className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed" />
             </div>
 
             <div className="space-y-1.5 sm:space-y-2">
-              <Label className="font-bold text-foreground">Guardian Mobile Number</Label>
-              <Input name="guardian_mobile" value={profile.guardian_mobile} onChange={handleChange} placeholder="e.g. +44 1234 567890" className="font-medium bg-white h-11 text-base md:text-sm" />
+              <Label className="text-muted-foreground font-bold text-xs uppercase tracking-wider">Guardian Mobile Number</Label>
+              <Input name="guardian_mobile" value={profile.guardian_mobile || 'Not Provided'} disabled className="bg-muted border-none opacity-80 font-bold h-11 text-base md:text-sm cursor-not-allowed" />
             </div>
 
             <div className="space-y-1.5 sm:space-y-2 md:col-span-2">
-              <Label className="font-bold text-foreground">Home Address</Label>
-              <Textarea name="address" value={profile.address} onChange={handleChange} placeholder="Enter your full residential address" rows={3} className="font-medium bg-white resize-none text-base md:text-sm" />
+              <Label className="text-muted-foreground font-bold text-xs uppercase tracking-wider">Home Address</Label>
+              <Textarea name="address" value={profile.address || 'Not Provided'} disabled rows={3} className="bg-muted border-none opacity-80 font-medium resize-none text-base md:text-sm cursor-not-allowed" />
             </div>
           </div>
         </div>
@@ -368,27 +368,9 @@ export default function StudentProfilePage() {
           </div>
         </div>
 
-        {/* Minimal Save Changes Button */}
-        <div className="pt-2 flex justify-end">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="h-10 px-5 bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-all flex items-center gap-2 disabled:opacity-60 cursor-pointer min-h-[40px]"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-white" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Save className="h-4 w-4" />
-                <span>Save Changes</span>
-              </>
-            )}
-          </button>
-        </div>
+        <p className="text-xs text-muted-foreground font-medium">
+          Profile details are managed by the Academy Administration. Contact support if any update is needed.
+        </p>
       </AnimatedCard>
 
       {/* Security & Password Settings via Email Verification */}
