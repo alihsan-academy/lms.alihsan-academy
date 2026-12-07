@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
-import { getGoogleMeetSessionDetails } from '@/lib/google-meet'
+import { getGoogleMeetAttendanceDetails } from '@/lib/google-meet'
 
 export async function POST(request: Request) {
   try {
@@ -69,23 +69,29 @@ export async function POST(request: Request) {
     }
     const sessionTitle = existingMeta.title || 'Moral Class Alihsan Academy'
 
-    // Resolve real duration & recording URL:
-    // Teachers cannot manually override duration; it is always auto-detected via Google Meet API.
+    // Resolve real duration, recording URL, and automated attendance via Google Meet API:
+    // Teachers cannot manually override attendance or duration; only admins/superadmins can override.
     let finalDuration: number | null = existingMeta.duration_minutes || null
     let detectedRecordingUrl: string | null = null
+    let resolvedStatus: string = existingMeta.status_detail || 'present'
 
-    if (isPrivileged && typeof durationMinutes === 'number' && durationMinutes > 0) {
-      finalDuration = Math.round(durationMinutes)
+    if (isPrivileged) {
+      if (typeof durationMinutes === 'number' && durationMinutes > 0) {
+        finalDuration = Math.round(durationMinutes)
+      }
+      if (status) {
+        resolvedStatus = status
+      }
     } else if (classRecord.meet_link) {
-      const { data: teacherProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('email')
-        .eq('id', classRecord.teacher_id)
-        .maybeSingle()
+      const [{ data: teacherProfile }, { data: teacherDetails }] = await Promise.all([
+        supabaseAdmin.from('profiles').select('email').eq('id', classRecord.teacher_id).maybeSingle(),
+        supabaseAdmin.from('teacher_profiles').select('name, full_name').eq('user_id', classRecord.teacher_id).maybeSingle(),
+      ])
 
-      const sessionDetails = await getGoogleMeetSessionDetails(
+      const sessionDetails = await getGoogleMeetAttendanceDetails(
         classRecord.meet_link,
-        teacherProfile?.email || user.email
+        teacherProfile?.email || user.email,
+        teacherDetails?.name || teacherDetails?.full_name || null
       )
 
       if (sessionDetails.durationMinutes !== null && sessionDetails.durationMinutes > 0) {
@@ -93,6 +99,9 @@ export async function POST(request: Request) {
       }
       if (sessionDetails.recordingUrl) {
         detectedRecordingUrl = sessionDetails.recordingUrl
+      }
+      if (!existingMeta.status_detail && sessionDetails.hasEndedConference && sessionDetails.attendanceOutcome) {
+        resolvedStatus = sessionDetails.attendanceOutcome
       }
     }
 
@@ -103,8 +112,8 @@ export async function POST(request: Request) {
       ...existingMeta,
       title: sessionTitle,
       recording_url: finalRecordingUrl,
-      status_detail: status || 'present',
-      reason: status || 'present',
+      status_detail: resolvedStatus,
+      reason: resolvedStatus,
       remarks: remarks || '',
       homework: typeof homework === 'string' ? homework.trim() : (existingMeta.homework || null),
       duration_minutes: finalDuration,
@@ -121,7 +130,7 @@ export async function POST(request: Request) {
     if (updateError) throw updateError
 
     // Postgres check constraint on attendance only allows 'present' or 'absent'
-    const dbAttendanceStatus = status === 'present' ? 'present' : 'absent'
+    const dbAttendanceStatus = resolvedStatus === 'present' ? 'present' : 'absent'
 
     // Identify target classes: single class or all sibling classes in the same group session
     const targetClasses: { id: string; student_id: string }[] = [{ id: classId, student_id: studentId }]

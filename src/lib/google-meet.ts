@@ -168,28 +168,84 @@ export interface MeetSessionDetails {
  * Queries Google Meet API v2 to retrieve actual meeting duration in minutes
  * and any generated Google Drive recording URL for the given Meet link.
  */
-export async function getGoogleMeetSessionDetails(
+export interface MeetAttendanceDetails {
+  durationMinutes: number | null
+  recordingUrl: string | null
+  hasEndedConference: boolean
+  teacherJoined: boolean
+  studentJoined: boolean
+  attendanceOutcome: 'present' | 'student_unavailable' | 'teacher_unavailable' | null
+  participantNames: string[]
+}
+
+function isTeacherParticipantName(
+  displayName: string,
+  teacherEmail?: string | null,
+  teacherName?: string | null
+): boolean {
+  const dn = displayName.trim().toLowerCase()
+  if (!dn) return false
+  if (dn.includes('teacher of al ihsan') || dn.includes('al ihsan academy')) return true
+
+  if (teacherEmail) {
+    const localPart = teacherEmail.split('@')[0]?.toLowerCase().replace(/[^a-z]/g, '') || ''
+    if (localPart.length >= 4 && dn.replace(/[^a-z]/g, '').includes(localPart)) {
+      return true
+    }
+  }
+
+  if (teacherName) {
+    const tokens = teacherName
+      .toLowerCase()
+      .split(/\s+/)
+      .map((t) => t.replace(/[^a-z]/g, ''))
+      .filter((t) => t.length >= 4 && t !== 'teacher' && t !== 'admin' && t !== 'test' && t !== 'academy')
+    if (tokens.some((tok) => dn.includes(tok))) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Queries Google Meet API v2 across all matching conference records for a Meet link
+ * to automatically determine attendance outcome (present / student_unavailable / teacher_unavailable),
+ * total call duration in minutes, and finalized recording URL.
+ */
+export async function getGoogleMeetAttendanceDetails(
   meetLink?: string | null,
-  teacherEmail?: string | null
-): Promise<MeetSessionDetails> {
-  if (!meetLink) return { durationMinutes: null, recordingUrl: null }
+  teacherEmail?: string | null,
+  teacherName?: string | null
+): Promise<MeetAttendanceDetails> {
+  const empty: MeetAttendanceDetails = {
+    durationMinutes: null,
+    recordingUrl: null,
+    hasEndedConference: false,
+    teacherJoined: false,
+    studentJoined: false,
+    attendanceOutcome: null,
+    participantNames: [],
+  }
+
+  if (!meetLink) return empty
 
   const match = meetLink.match(/meet\.google\.com\/([a-z0-9-]+)/i)
   const meetingCode = match ? match[1].toLowerCase().replace(/[^a-z]/g, '') : null
-  if (!meetingCode) return { durationMinutes: null, recordingUrl: null }
+  if (!meetingCode) return empty
 
   const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL
   const privateKey = getCleanPrivateKey(process.env.GOOGLE_PRIVATE_KEY)
   const adminEmail = process.env.GOOGLE_ADMIN_EMAIL || 'academy@alihsan.co.uk'
 
-  if (!serviceAccountEmail || !privateKey) return { durationMinutes: null, recordingUrl: null }
+  if (!serviceAccountEmail || !privateKey) return empty
 
   const targetSubject =
     teacherEmail && (teacherEmail.endsWith('@alihsan.co.uk') || teacherEmail.endsWith('@alihsan.academy'))
       ? teacherEmail.trim().toLowerCase()
       : adminEmail
 
-  const attemptFetch = async (subject: string): Promise<MeetSessionDetails | null> => {
+  const attemptFetch = async (subject: string): Promise<MeetAttendanceDetails | null> => {
     try {
       const auth = new google.auth.JWT({
         email: serviceAccountEmail,
@@ -202,21 +258,56 @@ export async function getGoogleMeetSessionDetails(
       })
 
       const meet = google.meet({ version: 'v2', auth })
-      const confRes = await meet.conferenceRecords.list({ pageSize: 25 })
+      const confRes = await meet.conferenceRecords.list({ pageSize: 50 })
       const records = confRes.data.conferenceRecords || []
+
+      let hasEndedConference = false
+      let teacherJoined = false
+      let studentJoined = false
+      let totalSeconds = 0
+      let recordingUrl: string | null = null
+      const participantSet = new Set<string>()
+      const spaceCodeCache = new Map<string, string>()
 
       for (const rec of records) {
         if (!rec.space || !rec.startTime || !rec.endTime) continue
         try {
-          const spaceRes = await meet.spaces.get({ name: rec.space })
-          const spaceCode = spaceRes.data.meetingCode ? spaceRes.data.meetingCode.replace(/[^a-z]/g, '') : ''
-          if (spaceCode === meetingCode) {
-            const start = new Date(rec.startTime).getTime()
-            const end = new Date(rec.endTime).getTime()
-            const durationMinutes = Math.max(1, Math.round((end - start) / 60000))
+          let spaceCode = spaceCodeCache.get(rec.space)
+          if (spaceCode === undefined) {
+            const spaceRes = await meet.spaces.get({ name: rec.space })
+            spaceCode = spaceRes.data.meetingCode ? spaceRes.data.meetingCode.replace(/[^a-z]/g, '') : ''
+            spaceCodeCache.set(rec.space, spaceCode)
+          }
+          if (spaceCode !== meetingCode) continue
 
-            let recordingUrl: string | null = null
-            if (rec.name) {
+          hasEndedConference = true
+          const recStart = new Date(rec.startTime).getTime()
+          const recEnd = new Date(rec.endTime).getTime()
+          let recHasParticipants = false
+
+          if (rec.name) {
+            try {
+              const partRes = await meet.conferenceRecords.participants.list({ parent: rec.name })
+              const participants = partRes.data.participants || []
+              if (participants.length > 0) recHasParticipants = true
+              for (const p of participants) {
+                const displayName =
+                  p.signedinUser?.displayName ||
+                  p.anonymousUser?.displayName ||
+                  p.phoneUser?.displayName ||
+                  ''
+                if (displayName) participantSet.add(displayName)
+                if (isTeacherParticipantName(displayName, teacherEmail, teacherName)) {
+                  teacherJoined = true
+                } else {
+                  studentJoined = true
+                }
+              }
+            } catch {
+              // Ignore participant lookup failure for individual record
+            }
+
+            if (!recordingUrl) {
               try {
                 const recRes = await meet.conferenceRecords.recordings.list({ parent: rec.name })
                 const recordings = recRes.data.recordings || []
@@ -227,15 +318,37 @@ export async function getGoogleMeetSessionDetails(
                   }
                 }
               } catch {
-                // Recording may not be available or scope not enabled yet
+                // Recording may not be available yet
               }
             }
+          }
 
-            return { durationMinutes, recordingUrl }
+          if (recHasParticipants && recEnd > recStart) {
+            totalSeconds += Math.round((recEnd - recStart) / 1000)
           }
         } catch {
           // Check next conference record
         }
+      }
+
+      if (!hasEndedConference) return null
+
+      const durationMinutes = totalSeconds > 0 ? Math.max(1, Math.round(totalSeconds / 60)) : 0
+      const attendanceOutcome: MeetAttendanceDetails['attendanceOutcome'] =
+        teacherJoined && studentJoined
+          ? 'present'
+          : teacherJoined && !studentJoined
+          ? 'student_unavailable'
+          : 'teacher_unavailable'
+
+      return {
+        durationMinutes,
+        recordingUrl,
+        hasEndedConference,
+        teacherJoined,
+        studentJoined,
+        attendanceOutcome,
+        participantNames: Array.from(participantSet),
       }
     } catch (err) {
       console.warn(`[Google Meet API] Error querying conference records for ${subject}:`, err)
@@ -251,7 +364,22 @@ export async function getGoogleMeetSessionDetails(
     if (fallbackDetails !== null) return fallbackDetails
   }
 
-  return { durationMinutes: null, recordingUrl: null }
+  return empty
+}
+
+/**
+ * Queries Google Meet API v2 to retrieve actual meeting duration in minutes
+ * and finalized Drive recording URL (if available) by matching conference records.
+ */
+export async function getGoogleMeetSessionDetails(
+  meetLink?: string | null,
+  teacherEmail?: string | null
+): Promise<MeetSessionDetails> {
+  const details = await getGoogleMeetAttendanceDetails(meetLink, teacherEmail)
+  return {
+    durationMinutes: details.durationMinutes,
+    recordingUrl: details.recordingUrl,
+  }
 }
 
 /**

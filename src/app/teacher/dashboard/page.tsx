@@ -61,7 +61,7 @@ export default function TeacherDashboard() {
   const [allTeacherClasses, setAllTeacherClasses] = useState<any[]>([])
   const [allAttendance, setAllAttendance] = useState<any[]>([])
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now())
-  const [scheduleFilter, setScheduleFilter] = useState<'upcoming' | 'pending' | 'completed' | 'all'>('upcoming')
+  const [scheduleFilter, setScheduleFilter] = useState<'upcoming' | 'completed' | 'all'>('upcoming')
   const [scheduleDatePreset, setScheduleDatePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all')
   const [scheduleDateFilter, setScheduleDateFilter] = useState<string>('')
   const [showFutureUpcoming, setShowFutureUpcoming] = useState(false)
@@ -467,8 +467,24 @@ export default function TeacherDashboard() {
     const loadedClasses = result.classes || []
     setClasses(loadedClasses)
 
-    // Silent background auto-sync for recent completed classes (last 48h) missing recording_url
+    // Silent background auto-attendance & recording sync via Google Meet API
     if (!skipAutoSync && loadedClasses.length > 0) {
+      const autoCutoff = Date.now() - 45 * 60 * 1000
+      const hasPastScheduled = loadedClasses.some(
+        (c: any) => c.status === 'scheduled' && c.meet_link && new Date(c.scheduled_at).getTime() <= autoCutoff
+      )
+      if (hasPastScheduled) {
+        fetch('/api/classes/auto-attendance', { method: 'POST' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((autoRes) => {
+            if (autoRes && autoRes.updatedCount > 0) {
+              fetchClasses(studentId, true)
+              fetchAllTeacherData()
+            }
+          })
+          .catch(() => {})
+      }
+
       const cutoff = Date.now() - 48 * 60 * 60 * 1000
       const pendingIds = loadedClasses
         .filter((c: any) => {
@@ -1199,7 +1215,6 @@ export default function TeacherDashboard() {
                 {students.length > 0 && classes.length > 0 && (() => {
                   const pastCutoff = currentTime - 60 * 60 * 1000 // 1 hour grace window for ongoing classes
                   const upcomingCount = classes.filter(c => c.status !== 'completed' && new Date(c.scheduled_at).getTime() >= pastCutoff).length
-                  const pendingCount = classes.filter(c => c.status !== 'completed' && new Date(c.scheduled_at).getTime() < pastCutoff).length
                   const completedCount = classes.filter(c => c.status === 'completed').length
 
                   return (
@@ -1217,23 +1232,6 @@ export default function TeacherDashboard() {
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${scheduleFilter === 'upcoming' ? 'bg-white/20 text-white' : 'bg-muted text-foreground'}`}>
                           {upcomingCount}
                         </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setScheduleFilter('pending')}
-                        className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center gap-1.5 cursor-pointer ${
-                          scheduleFilter === 'pending'
-                            ? 'bg-amber-600 text-white shadow-xs'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                        }`}
-                      >
-                        <span>Needs Marking</span>
-                        {pendingCount > 0 && (
-                          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${scheduleFilter === 'pending' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>
-                            {pendingCount}
-                          </span>
-                        )}
                       </button>
 
                       <button
@@ -1327,7 +1325,6 @@ export default function TeacherDashboard() {
                     .filter(c => {
                       const t = new Date(c.scheduled_at).getTime()
                       if (scheduleFilter === 'upcoming' && !(c.status !== 'completed' && t >= pastCutoff)) return false
-                      if (scheduleFilter === 'pending' && !(c.status !== 'completed' && t < pastCutoff)) return false
                       if (scheduleFilter === 'completed' && c.status !== 'completed') return false
 
                       if (scheduleDatePreset === 'custom' && scheduleDateFilter) {
@@ -1370,13 +1367,11 @@ export default function TeacherDashboard() {
                           <Calendar className="h-8 w-8 text-muted-foreground" />
                         </div>
                         <h4 className="text-lg font-black text-foreground mb-1">
-                          {scheduleFilter === 'upcoming' ? 'No Upcoming Classes' : scheduleFilter === 'pending' ? 'No Pending Attendance' : 'No Completed Classes'}
+                          {scheduleFilter === 'upcoming' ? 'No Upcoming Classes' : 'No Completed Classes'}
                         </h4>
                         <p className="text-sm text-muted-foreground font-medium">
                           {scheduleFilter === 'upcoming'
-                            ? 'All scheduled classes for this student are in the past or completed. Check "Needs Marking" or "Completed".'
-                            : scheduleFilter === 'pending'
-                            ? 'Great job! All past classes have been marked.'
+                            ? 'All scheduled classes for this student are in the past or completed. Check "Completed" or "All".'
                             : 'No completed classes recorded yet.'}
                         </p>
                       </AnimatedCard>

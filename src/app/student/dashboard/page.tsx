@@ -165,6 +165,24 @@ export default function StudentDashboard() {
       setTodayClasses(todayList)
       setUpcomingClasses(upcoming)
 
+      // Silent background auto-attendance sync via Google Meet API
+      if (!skipAutoSync && classesData.length > 0) {
+        const autoCutoff = Date.now() - 45 * 60 * 1000
+        const hasPastScheduled = classesData.some(
+          (c: any) => c.status === 'scheduled' && c.meet_link && new Date(c.scheduled_at).getTime() <= autoCutoff
+        )
+        if (hasPastScheduled) {
+          fetch('/api/classes/auto-attendance', { method: 'POST' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((autoRes) => {
+              if (autoRes && autoRes.updatedCount > 0) {
+                fetchClasses(true)
+              }
+            })
+            .catch(() => {})
+        }
+      }
+
     } catch (err) {
       console.error("Error fetching data:", err)
     } finally {
