@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { LogoutButton } from '@/components/logout-button'
 import { AcademyHeader } from '@/components/academy-header'
-import { Users, GraduationCap, BookOpen, BarChart3, Loader2, UserPlus, UserMinus, ShieldAlert, CheckCircle, CheckCircle2, Search, AlertCircle, X, RefreshCw, Trash, Pencil, Save, ChevronDown, UserCheck, Clock, XCircle, Lock, Key, Calendar, Filter, Copy, Mail, ChevronLeft, ChevronRight, Menu, Star, MessageSquarePlus } from 'lucide-react'
+import { Users, GraduationCap, BookOpen, BarChart3, Loader2, UserPlus, UserMinus, ShieldAlert, CheckCircle, CheckCircle2, Search, AlertCircle, X, RefreshCw, Trash, Pencil, Save, ChevronDown, UserCheck, Clock, XCircle, Lock, Key, Calendar, Filter, Copy, Mail, ChevronLeft, ChevronRight, Menu, Star, MessageSquarePlus, Download } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,6 +24,7 @@ import { UnifiedAdminAnalyticsWidget } from '@/components/unified-admin-analytic
 import { DateFilterType, getDateRange, isDateWithinRange, parseClassMetadata } from '@/lib/attendance-utils'
 import { SecurityPasswordCard } from '@/components/security-password-card'
 import SyllabusBank from '@/components/syllabus-bank'
+import { generateStudentRosterPDF } from '@/lib/pdf-generator'
 
 type Tab = 'statistics' | 'students' | 'teachers' | 'attendance' | 'manage' | 'syllabus'
 
@@ -143,7 +144,6 @@ export default function SuperAdminDashboard() {
   const [statsFilterType, setStatsFilterType] = useState<DateFilterType>('all_time')
   const [statsCustomStart, setStatsCustomStart] = useState('')
   const [statsCustomEnd, setStatsCustomEnd] = useState('')
-  const [statsSelectedTerm, setStatsSelectedTerm] = useState<string>('all')
 
   const statsDateRange = useMemo(() => {
     return getDateRange(statsFilterType, statsCustomStart, statsCustomEnd)
@@ -177,18 +177,10 @@ export default function SuperAdminDashboard() {
     })
   }, [students])
 
-  // Filtered classes within statsDateRange & term
+  // Filtered classes within statsDateRange
   const statsFilteredClasses = useMemo(() => {
-    return classes.filter((c: any) => {
-      const inDate = isDateWithinRange(c.scheduled_at, statsDateRange)
-      if (!inDate) return false
-      if (statsSelectedTerm !== 'all') {
-        const student = students.find((s) => s.id === c.student_id)
-        if (student && student.term && student.term !== statsSelectedTerm) return false
-      }
-      return true
-    })
-  }, [classes, statsDateRange, statsSelectedTerm, students])
+    return classes.filter((c: any) => isDateWithinRange(c.scheduled_at, statsDateRange))
+  }, [classes, statsDateRange])
 
   // Period-aware student breakdown: Active, On Break, and Stopped
   const statsStudentBreakdown = useMemo(() => {
@@ -199,13 +191,7 @@ export default function SuperAdminDashboard() {
     const stoppedList: any[] = []
 
     students.forEach((s: any) => {
-      // 1. Term filter
-      const studentTerm = normalizeTerm(s.term)
-      if (statsSelectedTerm !== 'all' && studentTerm !== statsSelectedTerm) {
-        return
-      }
-
-      // 2. All-Time Mode (based directly on current database enrolment status)
+      // 1. All-Time Mode (based directly on current database enrolment status)
       if (isAllTime) {
         if (s.enrolment_status === 'ongoing') activeList.push(s)
         else if (s.enrolment_status === 'break') breakList.push(s)
@@ -297,16 +283,16 @@ export default function SuperAdminDashboard() {
       breakCount: breakList.length,
       stoppedCount: stoppedList.length
     }
-  }, [students, statsDateRange, statsSelectedTerm, statsFilteredClasses])
+  }, [students, statsDateRange, statsFilteredClasses])
 
-  // Filtered students active / relevant in statsDateRange & term
+  // Filtered students active / relevant in statsDateRange
   const statsFilteredStudents = useMemo(() => {
     return statsStudentBreakdown.allRelevantStudents
   }, [statsStudentBreakdown])
 
   // Filtered teachers active in statsDateRange
   const statsFilteredTeachers = useMemo(() => {
-    if (!statsDateRange.start && !statsDateRange.end && statsSelectedTerm === 'all') {
+    if (!statsDateRange.start && !statsDateRange.end) {
       return teachers
     }
     return teachers.filter((t: any) => {
@@ -314,7 +300,7 @@ export default function SuperAdminDashboard() {
       const hasStudents = statsFilteredStudents.some((s: any) => s.teacher_id === t.id)
       return hasClasses || hasStudents
     })
-  }, [teachers, statsFilteredClasses, statsFilteredStudents, statsDateRange, statsSelectedTerm])
+  }, [teachers, statsFilteredClasses, statsFilteredStudents, statsDateRange])
 
   // Metrics for Academy Overview
   const statsSummary = useMemo(() => {
@@ -1394,23 +1380,6 @@ export default function SuperAdminDashboard() {
                     if (end) setStatsCustomEnd(end)
                   }}
                   resolvedRange={statsDateRange}
-                  extraControls={
-                    availableTerms.length > 0 ? (
-                      <div className="flex items-center gap-1.5 bg-muted/70 px-3 py-1.5 rounded-lg border border-border">
-                        <span className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Term:</span>
-                        <select
-                          value={statsSelectedTerm}
-                          onChange={(e) => setStatsSelectedTerm(e.target.value)}
-                          className="bg-transparent text-xs font-bold text-foreground outline-none cursor-pointer"
-                        >
-                          <option value="all">All Terms</option>
-                          {availableTerms.map((tm) => (
-                            <option key={tm} value={tm}>{tm}</option>
-                          ))}
-                        </select>
-                      </div>
-                    ) : undefined
-                  }
                 />
               </section>
 
@@ -1421,16 +1390,12 @@ export default function SuperAdminDashboard() {
                     <h3 className="text-2xl font-black text-foreground">Academy Overview</h3>
                     <p className="text-xs text-muted-foreground font-medium">
                       Performance & attendance metrics for {statsDateRange.label}
-                      {statsSelectedTerm !== 'all' ? ` · Term: ${statsSelectedTerm}` : ''}
                     </p>
                   </div>
-                  {(statsFilterType !== 'all_time' || statsSelectedTerm !== 'all') && (
+                  {statsFilterType !== 'all_time' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setStatsFilterType('all_time')
-                        setStatsSelectedTerm('all')
-                      }}
+                      onClick={() => setStatsFilterType('all_time')}
                       className="self-start sm:self-auto text-xs font-bold text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg bg-muted/60 hover:bg-muted border border-border transition-colors cursor-pointer"
                     >
                       Reset to All Time
@@ -1751,6 +1716,49 @@ export default function SuperAdminDashboard() {
                       Reset
                     </button>
                   )}
+
+                  {/* Download Filtered Students PDF */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parts: string[] = []
+                      if (studentYearFilter !== 'all') parts.push(`Year: ${studentYearFilter}`)
+                      if (studentTermFilter !== 'all') parts.push(`Term: ${studentTermFilter}`)
+                      if (studentStatusFilter !== 'all') parts.push(`Status: ${studentStatusFilter}`)
+                      if (studentGenderFilter !== 'all') parts.push(`Gender: ${studentGenderFilter}`)
+                      if (studentTeacherFilter !== 'all') {
+                        const tName = studentTeacherFilter === 'unassigned'
+                          ? 'Unassigned'
+                          : (teachers.find(t => t.id === studentTeacherFilter)?.name || studentTeacherFilter)
+                        parts.push(`Teacher: ${tName}`)
+                      }
+                      if (studentSyllabusFilter !== 'all') parts.push(`Syllabus: ${studentSyllabusFilter}`)
+                      if (searchQuery.trim()) parts.push(`Search: "${searchQuery.trim()}"`)
+
+                      generateStudentRosterPDF({
+                        filterSummary: parts.join('  |  '),
+                        studentsData: filteredStudents.map(s => {
+                          const assignedTeacher = teachers.find(t => t.id === s.teacher_id)
+                          return {
+                            registration_number: s.registration_number || 'N/A',
+                            name: s.name || s.email,
+                            gender: s.gender || '',
+                            enrolment_status: s.enrolment_status || 'ongoing',
+                            year: normalizeYear(s.year, s.class_name),
+                            term: normalizeTerm(s.term) !== 'Unassigned' ? normalizeTerm(s.term) : (s.term || 'Unassigned'),
+                            syllabus: s.syllabus || 'Unassigned',
+                            assigned_teacher: assignedTeacher?.name || 'Unassigned',
+                          }
+                        }),
+                      })
+                      toast.success(`Downloaded PDF for ${filteredStudents.length} student${filteredStudents.length === 1 ? '' : 's'}.`)
+                    }}
+                    disabled={filteredStudents.length === 0}
+                    className="h-11 px-4 py-2 rounded-xl bg-[#1A6B4A] hover:bg-[#14553b] text-white text-xs font-extrabold flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="h-4 w-4 shrink-0" />
+                    <span>Download PDF ({filteredStudents.length})</span>
+                  </button>
                 </div>
               </div>
 
