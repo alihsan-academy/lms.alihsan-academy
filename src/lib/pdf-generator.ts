@@ -718,3 +718,147 @@ export function generateIntelligenceFilterPDF({
   const fileName = `Al_Ihsan_SmartFilter_${format(now, 'yyyyMMdd_HHmm')}.pdf`
   doc.save(fileName)
 }
+
+export interface StudentRosterPDFRow {
+  registration_number?: string
+  name: string
+  gender?: string
+  enrolment_status?: string
+  year?: string
+  term?: string
+  syllabus?: string
+  assigned_teacher?: string
+}
+
+export interface StudentRosterPDFProps {
+  filterSummary: string
+  studentsData: StudentRosterPDFRow[]
+}
+
+export function generateStudentRosterPDF({
+  filterSummary,
+  studentsData,
+}: StudentRosterPDFProps) {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  })
+
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const now = new Date()
+  const createdDate = format(now, 'dd MMMM yyyy, hh:mm a')
+
+  // Top decorative bar (Al-Ihsan emerald)
+  doc.setFillColor(26, 107, 74)
+  doc.rect(0, 0, pageWidth, 5, 'F')
+
+  try {
+    doc.addImage(AL_IHSAN_LOGO_BASE64, 'PNG', 14, 10, 24, 18)
+  } catch (e) {
+    console.error('Error adding logo to PDF:', e)
+  }
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(17)
+  doc.setTextColor(16, 120, 70)
+  doc.text('AL IHSAN ACADEMY', 42, 17)
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(100, 116, 139)
+  doc.text('ACADEMY OF MORAL EDUCATION', 42, 22)
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(30, 41, 59)
+  doc.text('STUDENT ROSTER REPORT (FILTERED)', 42, 28)
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(100, 116, 139)
+  doc.text(`Generated: ${createdDate}`, pageWidth - 14, 17, { align: 'right' })
+  doc.text(`Total Students: ${studentsData.length}`, pageWidth - 14, 22, { align: 'right' })
+
+  doc.setDrawColor(226, 232, 240)
+  doc.setLineWidth(0.5)
+  doc.line(14, 32, pageWidth - 14, 32)
+
+  // Active filters banner
+  doc.setFillColor(236, 253, 245)
+  doc.roundedRect(14, 34, pageWidth - 28, 10, 2, 2, 'F')
+  doc.setDrawColor(167, 243, 208)
+  doc.roundedRect(14, 34, pageWidth - 28, 10, 2, 2, 'D')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(7.5)
+  doc.setTextColor(6, 95, 70)
+  doc.text('ACTIVE FILTERS:', 18, 40)
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(15, 23, 42)
+  doc.text(filterSummary || 'All Students (No Filters Applied)', 50, 40)
+
+  const tableData = studentsData.map((s, index) => [
+    index + 1,
+    s.registration_number || 'N/A',
+    s.name || 'N/A',
+    s.gender ? s.gender.charAt(0).toUpperCase() + s.gender.slice(1) : 'Not Specified',
+    (s.enrolment_status || 'ongoing').toUpperCase(),
+    s.year || 'Unassigned',
+    s.term || 'Unassigned',
+    s.syllabus || 'Unassigned',
+    s.assigned_teacher || 'Unassigned',
+  ])
+
+  const bodyRows =
+    tableData.length > 0
+      ? tableData
+      : [['-', '-', 'No matching students', '-', '-', '-', '-', '-', '-']]
+
+  autoTable(doc, {
+    startY: 47,
+    head: [['#', 'Reg No', 'Student Name', 'Gender', 'Status', 'Academic Year', 'Term', 'Syllabus', 'Assigned Teacher']],
+    body: bodyRows,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [26, 107, 74],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 22, fontStyle: 'bold' },
+      2: { cellWidth: 46, fontStyle: 'bold' },
+      3: { cellWidth: 22, halign: 'center' },
+      4: { cellWidth: 22, halign: 'center' },
+      5: { cellWidth: 26, halign: 'center' },
+      6: { cellWidth: 22, halign: 'center' },
+      7: { cellWidth: 52 },
+      8: { cellWidth: 48 },
+    },
+    margin: { left: 14, right: 14, bottom: 20 },
+  })
+
+  const pageCount = (doc as any).internal.getNumberOfPages()
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(148, 163, 184)
+    doc.line(14, doc.internal.pageSize.getHeight() - 12, pageWidth - 14, doc.internal.pageSize.getHeight() - 12)
+    doc.text('Al-Ihsan Academy | Student Roster Report | Confidential', 14, doc.internal.pageSize.getHeight() - 7)
+    doc.text(`Page ${i} of ${pageCount}`, pageWidth - 14, doc.internal.pageSize.getHeight() - 7, { align: 'right' })
+  }
+
+  const fileName = `Al_Ihsan_Students_${format(now, 'yyyyMMdd_HHmm')}.pdf`
+  doc.save(fileName)
+}
