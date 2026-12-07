@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { 
   Search, 
   UserCheck, 
@@ -89,6 +89,25 @@ export function AdminAttendanceManager({
 
   // Intelligence Filter state
   const [enrolmentFilter, setEnrolmentFilter] = useState<'all' | 'ongoing' | 'break' | 'stopped' | 'stopped_revoked' | 'stopped_active'>('all')
+  const autoSyncedRef = useRef(false)
+
+  useEffect(() => {
+    if (autoSyncedRef.current || !classes || classes.length === 0) return
+    const autoCutoff = Date.now() - 45 * 60 * 1000
+    const hasPastScheduled = classes.some(
+      (c: any) => c.status === 'scheduled' && c.meet_link && new Date(c.scheduled_at).getTime() <= autoCutoff
+    )
+    if (!hasPastScheduled) return
+    autoSyncedRef.current = true
+    fetch('/api/classes/auto-attendance', { method: 'POST' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((autoRes) => {
+        if (autoRes && autoRes.updatedCount > 0 && onRefresh) {
+          onRefresh()
+        }
+      })
+      .catch(() => {})
+  }, [classes, onRefresh])
   const [attendedMin, setAttendedMin] = useState('')
   const [attendedMax, setAttendedMax] = useState('')
   const [studentAbsentMin, setStudentAbsentMin] = useState('')
