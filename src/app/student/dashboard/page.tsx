@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import StudentProfilePage from '@/app/student/profile/page'
 import { StudentQuranSpace } from '@/components/quran/StudentQuranSpace'
 import HomeworkPanel from '@/components/homework-panel'
+import { PaginationControls } from '@/components/pagination-controls'
 
 export default function StudentDashboard() {
   const router = useRouter()
@@ -818,6 +819,12 @@ function AttendanceTab({
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
   const [isExporting, setIsExporting] = useState(false)
+  const [sessionPage, setSessionPage] = useState(1)
+  const SESSION_PAGE_SIZE = 10
+
+  useEffect(() => {
+    setSessionPage(1)
+  }, [filterType, customStart, customEnd])
 
   const dateRange = getDateRange(filterType, customStart, customEnd)
   const summary = calculateStudentAttendanceSummary(classes, attendance, studentProfile, dateRange)
@@ -1005,7 +1012,7 @@ function AttendanceTab({
         <AnimatedCard delay={0.5} className="overflow-hidden p-0 border-2 border-border">
           {summary.filteredClasses.length > 0 ? (
             <div className="divide-y-2 divide-border">
-              {summary.filteredClasses.map((item, i) => {
+              {summary.filteredClasses.slice((sessionPage - 1) * SESSION_PAGE_SIZE, sessionPage * SESSION_PAGE_SIZE).map((item, i) => {
                 const teacher = teachers.find(t => t.user_id === item.teacher_id);
                 return (
                   <div key={item.id || i} className="p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-muted/20 transition-colors">
@@ -1100,6 +1107,12 @@ function AttendanceTab({
             </div>
           )}
         </AnimatedCard>
+        <PaginationControls
+          currentPage={sessionPage}
+          totalItems={summary.filteredClasses.length}
+          pageSize={SESSION_PAGE_SIZE}
+          onPageChange={setSessionPage}
+        />
       </div>
     </div>
   )

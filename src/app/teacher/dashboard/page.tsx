@@ -27,6 +27,7 @@ import TeacherProfilePage from '@/app/teacher/profile/page'
 import SyllabusBank from '@/components/syllabus-bank'
 import { TeacherQuranManager } from '@/components/quran/TeacherQuranManager'
 import HomeworkPanel from '@/components/homework-panel'
+import { PaginationControls } from '@/components/pagination-controls'
 
 type Tab = 'classes' | 'create' | 'groups' | 'stats' | 'profile' | 'syllabus' | 'quran' | 'homework'
 
@@ -65,6 +66,12 @@ export default function TeacherDashboard() {
   const [scheduleDatePreset, setScheduleDatePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all')
   const [scheduleDateFilter, setScheduleDateFilter] = useState<string>('')
   const [showFutureUpcoming, setShowFutureUpcoming] = useState(false)
+  const [schedulePage, setSchedulePage] = useState(1)
+  const SCHEDULE_PAGE_SIZE = 10
+
+  useEffect(() => {
+    setSchedulePage(1)
+  }, [selectedStudentId, scheduleFilter, scheduleDatePreset, scheduleDateFilter])
 
   // Permanent Student Groups state
   const [groups, setGroups] = useState<any[]>([])
@@ -1417,10 +1424,18 @@ export default function TeacherDashboard() {
                                   <span>{countdown.label}</span>
                                 </span>
                               )}
+                              <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/80 mb-0.5">
+                                <span className="text-sm sm:text-base font-black text-[#1A6B4A] tracking-tight">
+                                  {student?.name || 'Unknown Student'}
+                                </span>
+                                {student?.registration_number && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[11px] font-mono font-extrabold text-emerald-950">
+                                    #{student.registration_number}
+                                  </span>
+                                )}
+                              </div>
                               <h4 className="font-bold text-foreground text-sm md:text-base leading-tight">{parsed.title || 'Moral Class Alihsan Academy'}</h4>
                               <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                <span className="font-bold text-primary">{student?.name || 'Unknown Student'}</span>
-                                <span>•</span>
                                 <div className={`inline-flex items-center gap-1 ${isTodayHighlight ? 'px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 font-extrabold' : ''}`}>
                                   <Clock className={`h-3.5 w-3.5 ${isTodayHighlight ? 'text-emerald-700' : 'text-muted-foreground/70'}`} />
                                   <span>{formatUKTime(c.scheduled_at)} (UK Time)</span>
@@ -1585,7 +1600,12 @@ export default function TeacherDashboard() {
                     const futureScheduled = filteredClasses.filter(c => new Date(c.scheduled_at).toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) !== todayUK)
                     const isFutureExpanded = showFutureUpcoming || scheduleDatePreset !== 'all' || !!scheduleDateFilter
 
-                    const groupedFuture = futureScheduled.reduce<Record<string, any[]>>((acc, cls) => {
+                    const paginatedFuture = futureScheduled.slice(
+                      (schedulePage - 1) * SCHEDULE_PAGE_SIZE,
+                      schedulePage * SCHEDULE_PAGE_SIZE
+                    )
+
+                    const groupedFuture = paginatedFuture.reduce<Record<string, any[]>>((acc, cls) => {
                       const dateLabel = new Date(cls.scheduled_at).toLocaleDateString('en-GB', {
                         timeZone: 'Europe/London',
                         weekday: 'long',
@@ -1660,6 +1680,12 @@ export default function TeacherDashboard() {
                                     </div>
                                   </div>
                                 ))}
+                                <PaginationControls
+                                  currentPage={schedulePage}
+                                  totalItems={futureScheduled.length}
+                                  pageSize={SCHEDULE_PAGE_SIZE}
+                                  onPageChange={setSchedulePage}
+                                />
                               </div>
                             )}
                           </div>
@@ -1668,7 +1694,21 @@ export default function TeacherDashboard() {
                     )
                   }
 
-                  return filteredClasses.map((c, index) => renderClassCard(c, index, false))
+                  const paginatedClasses = filteredClasses.slice(
+                    (schedulePage - 1) * SCHEDULE_PAGE_SIZE,
+                    schedulePage * SCHEDULE_PAGE_SIZE
+                  )
+                  return (
+                    <div className="space-y-3">
+                      {paginatedClasses.map((c, index) => renderClassCard(c, index, false))}
+                      <PaginationControls
+                        currentPage={schedulePage}
+                        totalItems={filteredClasses.length}
+                        pageSize={SCHEDULE_PAGE_SIZE}
+                        onPageChange={setSchedulePage}
+                      />
+                    </div>
+                  )
                 })()}
               </div>
             </PageTransition>

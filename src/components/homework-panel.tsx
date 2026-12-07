@@ -22,6 +22,7 @@ import {
   Square,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { PaginationControls } from '@/components/pagination-controls'
 
 export interface HomeworkAssignment {
   id: string
@@ -61,6 +62,12 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
   const [filterTab, setFilterTab] = useState<'primary' | 'secondary' | 'reviewed' | 'all'>('primary')
   const [datePreset, setDatePreset] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all')
   const [specificDate, setSpecificDate] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const PAGE_SIZE = 10
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [filterTab, searchQuery, datePreset, specificDate])
 
   // Student submit modal state
   const [submittingItem, setSubmittingItem] = useState<HomeworkAssignment | null>(null)
@@ -569,13 +576,26 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((item) => (
+          {filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map((item) => (
             <div
               key={item.id}
               className="bg-white rounded-2xl border border-border p-4 sm:p-5 shadow-xs hover:border-primary/40 transition-colors space-y-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                <div className="space-y-1">
+                <div className="space-y-1.5">
+                  {mode === 'teacher' && (
+                    <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/90">
+                      <span className="text-sm sm:text-base font-black text-[#1A6B4A] tracking-tight">
+                        {item.student_name || 'Student'}
+                      </span>
+                      {item.student_reg_no && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-300 text-xs font-mono font-extrabold text-emerald-950">
+                          #{item.student_reg_no}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-black text-foreground text-base">{item.title}</h4>
                     {renderStatusBadge(item.status)}
@@ -588,16 +608,12 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
-                    {mode === 'teacher' ? (
-                      <span className="text-primary font-bold">
-                        Student: {item.student_name} {item.student_reg_no ? `(#${item.student_reg_no})` : ''}
-                      </span>
-                    ) : (
+                    {mode === 'student' && (
                       <span className="text-primary font-bold">Teacher: {item.teacher_name}</span>
                     )}
                     {item.class_title && (
                       <>
-                        <span>•</span>
+                        {mode === 'student' && <span>•</span>}
                         <span>{item.class_title}</span>
                       </>
                     )}
@@ -739,6 +755,12 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
               )}
             </div>
           ))}
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
 
