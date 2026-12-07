@@ -208,6 +208,45 @@ function isTeacherParticipantName(
   return false
 }
 
+type TimeInterval = [number, number]
+
+function mergeIntervals(intervals: TimeInterval[]): TimeInterval[] {
+  if (intervals.length === 0) return []
+  const sorted = [...intervals]
+    .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && e > s)
+    .sort((a, b) => a[0] - b[0])
+  if (sorted.length === 0) return []
+  const merged: TimeInterval[] = [sorted[0]]
+  for (let i = 1; i < sorted.length; i++) {
+    const [start, end] = sorted[i]
+    const last = merged[merged.length - 1]
+    if (start <= last[1]) {
+      last[1] = Math.max(last[1], end)
+    } else {
+      merged.push([start, end])
+    }
+  }
+  return merged
+}
+
+function computeOverlapMs(a: TimeInterval[], b: TimeInterval[]): number {
+  const ma = mergeIntervals(a)
+  const mb = mergeIntervals(b)
+  let totalMs = 0
+  let i = 0
+  let j = 0
+  while (i < ma.length && j < mb.length) {
+    const start = Math.max(ma[i][0], mb[j][0])
+    const end = Math.min(ma[i][1], mb[j][1])
+    if (end > start) {
+      totalMs += end - start
+    }
+    if (ma[i][1] < mb[j][1]) i++
+    else j++
+  }
+  return totalMs
+}
+
 /**
  * Queries Google Meet API v2 across all matching conference records for a Meet link
  * to automatically determine attendance outcome (present / student_unavailable / teacher_unavailable),
@@ -264,7 +303,7 @@ export async function getGoogleMeetAttendanceDetails(
       let hasEndedConference = false
       let teacherJoined = false
       let studentJoined = false
-      let totalSeconds = 0
+      let totalOverlapMs = 0
       let recordingUrl: string | null = null
       const participantSet = new Set<string>()
       const spaceCodeCache = new Map<string, string>()
@@ -283,13 +322,13 @@ export async function getGoogleMeetAttendanceDetails(
           hasEndedConference = true
           const recStart = new Date(rec.startTime).getTime()
           const recEnd = new Date(rec.endTime).getTime()
-          let recHasParticipants = false
+          const teacherIntervals: TimeInterval[] = []
+          const studentIntervals: TimeInterval[] = []
 
           if (rec.name) {
             try {
               const partRes = await meet.conferenceRecords.participants.list({ parent: rec.name })
               const participants = partRes.data.participants || []
-              if (participants.length > 0) recHasParticipants = true
               for (const p of participants) {
                 const displayName =
                   p.signedinUser?.displayName ||
@@ -297,11 +336,42 @@ export async function getGoogleMeetAttendanceDetails(
                   p.phoneUser?.displayName ||
                   ''
                 if (displayName) participantSet.add(displayName)
-                if (isTeacherParticipantName(displayName, teacherEmail, teacherName)) {
-                  teacherJoined = true
-                } else {
-                  studentJoined = true
+                const isTeacher = isTeacherParticipantName(displayName, teacherEmail, teacherName)
+                if (isTeacher) teacherJoined = true
+                else studentJoined = true
+
+                // Fetch exact join/leave sessions so breaks/disconnects are excluded from overlap duration
+                let pIntervals: TimeInterval[] = []
+                if (p.name) {
+                  try {
+                    const sessRes = await meet.conferenceRecords.participants.participantSessions.list({
+                      parent: p.name,
+                    })
+                    const sessions = sessRes.data.participantSessions || []
+                    for (const sess of sessions) {
+                      if (sess.startTime) {
+                        const sMs = new Date(sess.startTime).getTime()
+                        const eMs = sess.endTime ? new Date(sess.endTime).getTime() : recEnd
+                        if (eMs > sMs) pIntervals.push([sMs, eMs])
+                      }
+                    }
+                  } catch {
+                    // Fallback to earliestStartTime/latestEndTime below
+                  }
                 }
+
+                if (pIntervals.length === 0 && p.earliestStartTime) {
+                  const sMs = new Date(p.earliestStartTime).getTime()
+                  const eMs = p.latestEndTime ? new Date(p.latestEndTime).getTime() : recEnd
+                  if (eMs > sMs) pIntervals.push([sMs, eMs])
+                }
+
+                if (pIntervals.length === 0 && recEnd > recStart) {
+                  pIntervals.push([recStart, recEnd])
+                }
+
+                if (isTeacher) teacherIntervals.push(...pIntervals)
+                else studentIntervals.push(...pIntervals)
               }
             } catch {
               // Ignore participant lookup failure for individual record
@@ -323,8 +393,8 @@ export async function getGoogleMeetAttendanceDetails(
             }
           }
 
-          if (recHasParticipants && recEnd > recStart) {
-            totalSeconds += Math.round((recEnd - recStart) / 1000)
+          if (teacherIntervals.length > 0 && studentIntervals.length > 0) {
+            totalOverlapMs += computeOverlapMs(teacherIntervals, studentIntervals)
           }
         } catch {
           // Check next conference record
@@ -333,7 +403,12 @@ export async function getGoogleMeetAttendanceDetails(
 
       if (!hasEndedConference) return null
 
-      const durationMinutes = totalSeconds > 0 ? Math.max(1, Math.round(totalSeconds / 60)) : 0
+      const durationMinutes =
+        teacherJoined && studentJoined
+          ? totalOverlapMs > 0
+            ? Math.max(1, Math.round(totalOverlapMs / 60000))
+            : 0
+          : 0
       const attendanceOutcome: MeetAttendanceDetails['attendanceOutcome'] =
         teacherJoined && studentJoined
           ? 'present'
