@@ -69,6 +69,15 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
     setCurrentPage(1)
   }, [filterTab, searchQuery, datePreset, specificDate])
 
+  const handleAudioPlay = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    const current = e.currentTarget
+    document.querySelectorAll('audio').forEach((audioEl) => {
+      if (audioEl !== current && !audioEl.paused) {
+        audioEl.pause()
+      }
+    })
+  }
+
   // Student submit modal state
   const [submittingItem, setSubmittingItem] = useState<HomeworkAssignment | null>(null)
   const [studentResponse, setStudentResponse] = useState('')
@@ -681,7 +690,7 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
 
               {item.attachment_url && (
                 <div className="space-y-2">
-                  {isAudioFile(item.attachment_name, item.attachment_url) && (
+                  {isAudioFile(item.attachment_name, item.attachment_url) ? (
                     <div className="bg-teal-50/70 border border-teal-200 rounded-xl p-2.5 space-y-1">
                       <p className="text-[11px] font-bold text-teal-900 flex items-center gap-1.5">
                         <Mic className="h-3.5 w-3.5 text-teal-700" />
@@ -691,19 +700,21 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                         controls
                         preload="metadata"
                         src={item.attachment_url}
+                        onPlay={handleAudioPlay}
                         className="w-full max-w-md h-10"
                       />
                     </div>
+                  ) : (
+                    <a
+                      href={item.attachment_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Reference File: {item.attachment_name || 'Download Attachment'}</span>
+                    </a>
                   )}
-                  <a
-                    href={item.attachment_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Reference File: {item.attachment_name || 'Download Attachment'}</span>
-                  </a>
                 </div>
               )}
 
@@ -717,7 +728,7 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                   )}
                   {item.submission_file_url && (
                     <div className="space-y-2">
-                      {isAudioFile(item.submission_file_name, item.submission_file_url) && (
+                      {isAudioFile(item.submission_file_name, item.submission_file_url) ? (
                         <div className="bg-white border border-blue-200 rounded-xl p-2.5 space-y-1">
                           <p className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
                             <Mic className="h-3.5 w-3.5 text-emerald-700" />
@@ -727,19 +738,21 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                             controls
                             preload="metadata"
                             src={item.submission_file_url}
+                            onPlay={handleAudioPlay}
                             className="w-full max-w-md h-10"
                           />
                         </div>
+                      ) : (
+                        <a
+                          href={item.submission_file_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>View Submitted File: {item.submission_file_name || 'Attachment'}</span>
+                        </a>
                       )}
-                      <a
-                        href={item.submission_file_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>View Submitted File: {item.submission_file_name || 'Attachment'}</span>
-                      </a>
                     </div>
                   )}
                 </div>
@@ -926,15 +939,25 @@ export default function HomeworkPanel({ mode }: HomeworkPanelProps) {
                   <p className="text-sm text-foreground whitespace-pre-wrap">{evaluatingItem.student_response}</p>
                 )}
                 {evaluatingItem.submission_file_url && (
-                  <a
-                    href={evaluatingItem.submission_file_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-blue-800 border border-blue-200 text-xs font-bold"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>Open {evaluatingItem.submission_file_name || 'Submitted File'}</span>
-                  </a>
+                  isAudioFile(evaluatingItem.submission_file_name, evaluatingItem.submission_file_url) ? (
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={evaluatingItem.submission_file_url}
+                      onPlay={handleAudioPlay}
+                      className="w-full h-10"
+                    />
+                  ) : (
+                    <a
+                      href={evaluatingItem.submission_file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-blue-800 border border-blue-200 text-xs font-bold"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>Open {evaluatingItem.submission_file_name || 'Submitted File'}</span>
+                    </a>
+                  )
                 )}
               </div>
             ) : (
