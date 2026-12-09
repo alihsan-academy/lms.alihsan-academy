@@ -100,7 +100,8 @@ export async function POST(request: Request) {
       if (sessionDetails.recordingUrl) {
         detectedRecordingUrl = sessionDetails.recordingUrl
       }
-      if (!existingMeta.status_detail && sessionDetails.hasEndedConference && sessionDetails.attendanceOutcome) {
+      // Always allow Google Meet's finalized outcome to set or heal an auto_marked status
+      if ((!existingMeta.status_detail || existingMeta.auto_marked) && sessionDetails.hasEndedConference && sessionDetails.attendanceOutcome) {
         resolvedStatus = sessionDetails.attendanceOutcome
       }
     }
@@ -117,6 +118,7 @@ export async function POST(request: Request) {
       remarks: remarks || '',
       homework: typeof homework === 'string' ? homework.trim() : (existingMeta.homework || null),
       duration_minutes: finalDuration,
+      ...(isPrivileged && status ? { auto_marked: false } : {}),
     })
 
     const { error: updateError } = await supabaseAdmin

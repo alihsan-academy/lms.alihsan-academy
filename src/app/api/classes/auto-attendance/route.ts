@@ -122,8 +122,11 @@ export async function POST(request: Request) {
         outcome = details.attendanceOutcome
         durationMinutes = details.durationMinutes
         recordingUrl = details.recordingUrl
+      } else if (details?.hasActiveConference) {
+        // Conference is still live/ongoing (e.g. 90+ mins); wait until the call finishes
+        continue
       } else if (scheduledMs <= missedCutoffMs) {
-        // 90+ minutes past scheduled start and no Meet conference ever occurred
+        // 90+ minutes past scheduled start and no active or ended Meet conference ever occurred
         outcome = 'teacher_unavailable'
         durationMinutes = 0
       } else {

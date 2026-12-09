@@ -172,6 +172,7 @@ export interface MeetAttendanceDetails {
   durationMinutes: number | null
   recordingUrl: string | null
   hasEndedConference: boolean
+  hasActiveConference?: boolean
   teacherJoined: boolean
   studentJoined: boolean
   attendanceOutcome: 'present' | 'student_unavailable' | 'teacher_unavailable' | null
@@ -261,6 +262,7 @@ export async function getGoogleMeetAttendanceDetails(
     durationMinutes: null,
     recordingUrl: null,
     hasEndedConference: false,
+    hasActiveConference: false,
     teacherJoined: false,
     studentJoined: false,
     attendanceOutcome: null,
@@ -301,6 +303,7 @@ export async function getGoogleMeetAttendanceDetails(
       const records = confRes.data.conferenceRecords || []
 
       let hasEndedConference = false
+      let hasActiveConference = false
       let teacherJoined = false
       let studentJoined = false
       let totalOverlapMs = 0
@@ -309,7 +312,7 @@ export async function getGoogleMeetAttendanceDetails(
       const spaceCodeCache = new Map<string, string>()
 
       for (const rec of records) {
-        if (!rec.space || !rec.startTime || !rec.endTime) continue
+        if (!rec.space || !rec.startTime) continue
         try {
           let spaceCode = spaceCodeCache.get(rec.space)
           if (spaceCode === undefined) {
@@ -318,6 +321,11 @@ export async function getGoogleMeetAttendanceDetails(
             spaceCodeCache.set(rec.space, spaceCode)
           }
           if (spaceCode !== meetingCode) continue
+
+          if (!rec.endTime) {
+            hasActiveConference = true
+            continue
+          }
 
           hasEndedConference = true
           const recStart = new Date(rec.startTime).getTime()
@@ -401,7 +409,15 @@ export async function getGoogleMeetAttendanceDetails(
         }
       }
 
-      if (!hasEndedConference) return null
+      if (!hasEndedConference) {
+        if (hasActiveConference) {
+          return {
+            ...empty,
+            hasActiveConference: true,
+          }
+        }
+        return null
+      }
 
       const durationMinutes =
         teacherJoined && studentJoined
@@ -420,6 +436,7 @@ export async function getGoogleMeetAttendanceDetails(
         durationMinutes,
         recordingUrl,
         hasEndedConference,
+        hasActiveConference,
         teacherJoined,
         studentJoined,
         attendanceOutcome,
