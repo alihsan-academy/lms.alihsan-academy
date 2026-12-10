@@ -24,6 +24,7 @@ import { UnifiedAdminAnalyticsWidget } from '@/components/unified-admin-analytic
 import { DateFilterType, getDateRange, isDateWithinRange, parseClassMetadata } from '@/lib/attendance-utils'
 import { SecurityPasswordCard } from '@/components/security-password-card'
 import SyllabusBank from '@/components/syllabus-bank'
+import { TeacherFilterDropdown } from '@/components/teacher-filter-dropdown'
 import { generateStudentRosterPDF } from '@/lib/pdf-generator'
 
 type Tab = 'statistics' | 'students' | 'teachers' | 'attendance' | 'manage' | 'syllabus'
@@ -1659,29 +1660,13 @@ export default function SuperAdminDashboard() {
                     <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                   </div>
 
-                  {/* Teacher Assignment Filter */}
-                  <div className="relative min-w-[160px]">
-                    <select
-                      className={`w-full p-2.5 pr-7 border-2 rounded-xl bg-white font-bold text-foreground focus:ring-2 focus:ring-primary/20 outline-none h-11 appearance-none cursor-pointer text-xs ${
-                        studentTeacherFilter === 'unassigned' ? 'border-amber-400 bg-amber-50/60 text-amber-950 ring-2 ring-amber-300/40' : 'border-border'
-                      }`}
-                      value={studentTeacherFilter}
-                      onChange={(e) => setStudentTeacherFilter(e.target.value)}
-                    >
-                      <option value="all">All Teachers</option>
-                      <option value="unassigned" className="font-extrabold text-amber-700 bg-amber-50">
-                        ⚠️ Unassigned ({unassignedStudentsCount})
-                      </option>
-                      <option value="assigned">Assigned (Has Teacher)</option>
-                      <option disabled value="">──────────</option>
-                      {teachers.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                  </div>
+                  {/* Teacher Assignment Filter (Searchable) */}
+                  <TeacherFilterDropdown
+                    value={studentTeacherFilter}
+                    onChange={setStudentTeacherFilter}
+                    teachers={teachers}
+                    unassignedCount={unassignedStudentsCount}
+                  />
 
                   {/* Syllabus Filter */}
                   <div className="relative min-w-[160px]">
