@@ -576,8 +576,8 @@ export default function TeacherDashboard() {
     const pendingMeta = parseClassMetadata(pendingCompleteClass, undefined)
     const isGroupSession = !!(pendingMeta.is_group && pendingMeta.group_id)
 
-    if (isGroupSession && groupPresentStudentIds.length === 0 && !confirmAllGroupAbsent) {
-      toast.error('Please check the student(s) who attended, or check "All students were absent".')
+    if (isGroupSession && groupPresentStudentIds.length === 0) {
+      toast.error('Please select the student(s) who attended, or check "Confirm all students in this group were present today".')
       return
     }
 
@@ -2120,17 +2120,21 @@ export default function TeacherDashboard() {
                           })}
                         </div>
 
-                        {groupPresentStudentIds.length === 0 && (
-                          <label className="flex items-center gap-2 text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-2 rounded-lg cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={confirmAllGroupAbsent}
-                              onChange={(e) => setConfirmAllGroupAbsent(e.target.checked)}
-                              className="accent-amber-700"
-                            />
-                            <span>Confirm all students in this group were absent today</span>
-                          </label>
-                        )}
+                        <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-950 bg-white border border-emerald-300 px-3 py-2 rounded-lg cursor-pointer hover:bg-emerald-50/70 transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={groupPeers.length > 0 && groupPresentStudentIds.length === groupPeers.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setGroupPresentStudentIds(groupPeers.map((p) => p.id))
+                              } else {
+                                setGroupPresentStudentIds([])
+                              }
+                            }}
+                            className="accent-[#1A6B4A]"
+                          />
+                          <span>Confirm all students in this group were present today</span>
+                        </label>
                       </div>
                     )
                   })()}
