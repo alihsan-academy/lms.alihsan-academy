@@ -104,6 +104,8 @@ export default function TeacherDashboard() {
   const [homeworkDueDate, setHomeworkDueDate] = useState('')
   const [homeworkAssignMode, setHomeworkAssignMode] = useState<'all' | 'specific'>('all')
   const [homeworkTargetStudentIds, setHomeworkTargetStudentIds] = useState<string[]>([])
+  const [groupPresentStudentIds, setGroupPresentStudentIds] = useState<string[]>([])
+  const [confirmAllGroupAbsent, setConfirmAllGroupAbsent] = useState(false)
   const [homeworkAttachmentFile, setHomeworkAttachmentFile] = useState<File | null>(null)
   const [classDuration, setClassDuration] = useState<number | ''>('')
   const [isCompleting, setIsCompleting] = useState(false)
@@ -571,6 +573,13 @@ export default function TeacherDashboard() {
     }
 
     const effectiveHwFile = hwRecordedAudioFile || homeworkAttachmentFile
+    const pendingMeta = parseClassMetadata(pendingCompleteClass, undefined)
+    const isGroupSession = !!(pendingMeta.is_group && pendingMeta.group_id)
+
+    if (isGroupSession && groupPresentStudentIds.length === 0 && !confirmAllGroupAbsent) {
+      toast.error('Please check the student(s) who attended, or check "All students were absent".')
+      return
+    }
 
     setIsCompleting(true)
     try {
@@ -584,6 +593,7 @@ export default function TeacherDashboard() {
           recordingUrl: recordingUrl.trim() || null,
           remarks: classRemarks.trim() || null,
           homework: classHomework.trim() || null,
+          presentStudentIds: isGroupSession ? groupPresentStudentIds : undefined,
         })
       })
 
@@ -1550,6 +1560,34 @@ export default function TeacherDashboard() {
                                     setClassRemarks(parsed.remarks || '')
                                     setClassHomework(parsed.homework || '')
                                     setClassDuration(typeof parsed.duration_minutes === 'number' ? parsed.duration_minutes : '')
+                                    setConfirmAllGroupAbsent(false)
+                                    if (parsed.is_group && parsed.group_id) {
+                                      const siblingClasses = allTeacherClasses.filter((cls: any) => {
+                                        const cm = parseClassMetadata(cls, undefined)
+                                        return cm.is_group && cm.group_id === parsed.group_id && cls.scheduled_at === c.scheduled_at
+                                      })
+                                      const hasConfirmed = siblingClasses.some((cls: any) => {
+                                        try {
+                                          return !!(cls.recording_url && JSON.parse(cls.recording_url).group_attendance_confirmed)
+                                        } catch {
+                                          return false
+                                        }
+                                      })
+                                      if (hasConfirmed) {
+                                        const savedPresent = siblingClasses
+                                          .filter((cls: any) => {
+                                            const cm = parseClassMetadata(cls, allAttendance.find(a => a.class_id === cls.id))
+                                            return cm.status === 'present'
+                                          })
+                                          .map((cls: any) => cls.student_id)
+                                        setGroupPresentStudentIds(savedPresent)
+                                        setConfirmAllGroupAbsent(savedPresent.length === 0)
+                                      } else {
+                                        setGroupPresentStudentIds([])
+                                      }
+                                    } else {
+                                      setGroupPresentStudentIds([])
+                                    }
                                   }} 
                                   className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-[#1E293B] hover:bg-[#0F172A] text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer"
                                 >
@@ -2022,6 +2060,81 @@ export default function TeacherDashboard() {
                 </div>
 
                 <form onSubmit={handleCompleteClassSubmit} className="space-y-4">
+                  {/* Group Attendance Checklist (only for Group Sessions) */}
+                  {(() => {
+                    const meta = parseClassMetadata(pendingCompleteClass, undefined)
+                    if (!meta.is_group || !meta.group_id) return null
+                    const groupPeers = Array.from(
+                      new Map(
+                        allTeacherClasses
+                          .filter((cls: any) => {
+                            const cm = parseClassMetadata(cls, undefined)
+                            return cm.is_group && cm.group_id === meta.group_id && cls.scheduled_at === pendingCompleteClass.scheduled_at
+                          })
+                          .map((cls: any) => [cls.student_id, students.find((s) => s.id === cls.student_id)])
+                      ).entries()
+                    ).map(([id, s]) => ({ id, name: s?.name || 'Student' }))
+
+                    if (groupPeers.length === 0) return null
+
+                    return (
+                      <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Label className="text-emerald-950 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5">
+                            <Users className="h-3.5 w-3.5 text-emerald-700" />
+                            <span>Group Attendance (Who Joined?)</span>
+                          </Label>
+                          <span className="text-[11px] font-bold text-emerald-800">
+                            {groupPresentStudentIds.length} / {groupPeers.length} Present
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {groupPeers.map((peer) => {
+                            const isChecked = groupPresentStudentIds.includes(peer.id)
+                            return (
+                              <label
+                                key={peer.id}
+                                className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all min-h-[40px] ${
+                                  isChecked
+                                    ? 'bg-[#1A6B4A] text-white border-[#1A6B4A] shadow-2xs'
+                                    : 'bg-white text-foreground border-border hover:border-emerald-400'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setGroupPresentStudentIds((prev) => [...prev, peer.id])
+                                      setConfirmAllGroupAbsent(false)
+                                    } else {
+                                      setGroupPresentStudentIds((prev) => prev.filter((id) => id !== peer.id))
+                                    }
+                                  }}
+                                  className="accent-emerald-700"
+                                />
+                                <span>{peer.name}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+
+                        {groupPresentStudentIds.length === 0 && (
+                          <label className="flex items-center gap-2 text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-2 rounded-lg cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={confirmAllGroupAbsent}
+                              onChange={(e) => setConfirmAllGroupAbsent(e.target.checked)}
+                              className="accent-amber-700"
+                            />
+                            <span>Confirm all students in this group were absent today</span>
+                          </label>
+                        )}
+                      </div>
+                    )
+                  })()}
+
                   {/* Student Homework / Next Task */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">

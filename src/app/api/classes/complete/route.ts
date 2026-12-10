@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { classId, studentId, status, recordingUrl, remarks, homework, durationMinutes } = await request.json()
+    const { classId, studentId, status, recordingUrl, remarks, homework, durationMinutes, presentStudentIds } = await request.json()
     if (!classId || !studentId) {
       return NextResponse.json({ error: 'classId and studentId are required' }, { status: 400 })
     }
@@ -108,8 +108,7 @@ export async function POST(request: Request) {
 
     const finalRecordingUrl = detectedRecordingUrl || recordingUrl || existingMeta.recording_url || null
 
-    // Prepare JSON metadata for recording_url column
-    const metaPayload = JSON.stringify({
+    const baseMetaObj = {
       ...existingMeta,
       title: sessionTitle,
       recording_url: finalRecordingUrl,
@@ -119,20 +118,9 @@ export async function POST(request: Request) {
       homework: typeof homework === 'string' ? homework.trim() : (existingMeta.homework || null),
       duration_minutes: finalDuration,
       ...(isPrivileged && status ? { auto_marked: false } : {}),
-    })
+    }
 
-    const { error: updateError } = await supabaseAdmin
-      .from('classes')
-      .update({
-        status: 'completed',
-        recording_url: metaPayload,
-      })
-      .eq('id', classId)
-
-    if (updateError) throw updateError
-
-    // Postgres check constraint on attendance only allows 'present' or 'absent'
-    const dbAttendanceStatus = resolvedStatus === 'present' ? 'present' : 'absent'
+    const metaPayload = JSON.stringify(baseMetaObj)
 
     // Identify target classes: single class or all sibling classes in the same group session
     const targetClasses: { id: string; student_id: string }[] = [{ id: classId, student_id: studentId }]
@@ -158,18 +146,42 @@ export async function POST(request: Request) {
       }
     }
 
+    const useGroupChecklist =
+      Array.isArray(presentStudentIds) &&
+      !!existingMeta.is_group &&
+      !!existingMeta.group_id &&
+      resolvedStatus !== 'teacher_unavailable'
+
     const nowIso = new Date().toISOString()
 
     for (const target of targetClasses) {
-      if (target.id !== classId) {
-        await supabaseAdmin
-          .from('classes')
-          .update({
-            status: 'completed',
-            recording_url: metaPayload,
-          })
-          .eq('id', target.id)
+      let targetMetaPayload = metaPayload
+      let targetDbStatus: 'present' | 'absent' = resolvedStatus === 'present' ? 'present' : 'absent'
+
+      if (useGroupChecklist) {
+        const isPresent = presentStudentIds.includes(target.student_id)
+        const targetDetail = isPresent ? 'present' : 'student_unavailable'
+        const targetDuration = isPresent ? finalDuration : 0
+        targetDbStatus = isPresent ? 'present' : 'absent'
+        targetMetaPayload = JSON.stringify({
+          ...baseMetaObj,
+          status_detail: targetDetail,
+          reason: targetDetail,
+          duration_minutes: targetDuration,
+          auto_marked: false,
+          group_attendance_confirmed: true,
+        })
       }
+
+      const { error: clsUpdateErr } = await supabaseAdmin
+        .from('classes')
+        .update({
+          status: 'completed',
+          recording_url: targetMetaPayload,
+        })
+        .eq('id', target.id)
+
+      if (clsUpdateErr) throw clsUpdateErr
 
       const { data: existingAttendance } = await supabaseAdmin
         .from('attendance')
@@ -181,7 +193,7 @@ export async function POST(request: Request) {
         const { error: attUpdateErr } = await supabaseAdmin
           .from('attendance')
           .update({
-            status: dbAttendanceStatus,
+            status: targetDbStatus,
             marked_at: nowIso,
           })
           .eq('id', existingAttendance.id)
@@ -194,7 +206,7 @@ export async function POST(request: Request) {
             class_id: target.id,
             student_id: target.student_id,
             teacher_id: classRecord.teacher_id,
-            status: dbAttendanceStatus,
+            status: targetDbStatus,
             marked_at: nowIso,
           })
 
