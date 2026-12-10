@@ -104,6 +104,7 @@ export default function SuperAdminDashboard() {
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null)
   const [reassigningStudentId, setReassigningStudentId] = useState<string | null>(null)
   const [selectedTeacherId, setSelectedTeacherId] = useState('')
+  const [teacherChangeReason, setTeacherChangeReason] = useState('')
   const [selectedProfile, setSelectedProfile] = useState<any>(null)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [isEditingTeacher, setIsEditingTeacher] = useState(false)
@@ -850,6 +851,7 @@ export default function SuperAdminDashboard() {
           stopped_reason: sp.stopped_reason || '',
           login_revoked: s.login_revoked ?? sp.login_revoked ?? false,
           stopped_by: s.stopped_by || sp.stopped_by || null,
+          teacher_history: Array.isArray(s.teacher_history) ? s.teacher_history : [],
         }
       }) || []
 
@@ -992,14 +994,18 @@ export default function SuperAdminDashboard() {
     }
   }
 
-  async function handleReassignTeacher(studentId: string, teacherId: string) {
+  async function handleReassignTeacher(studentId: string, teacherId: string, reason?: string) {
     setReassigningStudentId(studentId)
     try {
       const headers = await getAuthHeaders()
       const response = await fetch('/api/admin/users', {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ userId: studentId, teacherId: teacherId || null })
+        body: JSON.stringify({
+          userId: studentId,
+          teacherId: teacherId || null,
+          teacherChangeReason: reason?.trim() || '',
+        })
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "Failed to reassign teacher")
@@ -1007,6 +1013,7 @@ export default function SuperAdminDashboard() {
       toast.success("Student reassigned successfully.")
       setEditingStudentId(null)
       setSelectedTeacherId('')
+      setTeacherChangeReason('')
       fetchData()
       return true
     } catch (error: any) {
@@ -1852,38 +1859,48 @@ export default function SuperAdminDashboard() {
                           </td>
                           <td className="p-4 text-sm font-medium text-foreground whitespace-nowrap">
                             {editingStudentId === s.id ? (
-                              <div className="flex items-center gap-2 max-w-[340px]">
-                                <div className="relative flex-1 min-w-[180px]">
-                                  <select
-                                    className="w-full bg-white border-2 border-primary/50 focus:border-primary rounded-xl outline-none text-xs sm:text-sm font-semibold py-1.5 pl-3 pr-8 h-10 shadow-sm appearance-none cursor-pointer"
-                                    value={selectedTeacherId}
-                                    onChange={(e) => setSelectedTeacherId(e.target.value)}
+                              <div className="space-y-1.5 max-w-[340px]">
+                                <div className="flex items-center gap-2">
+                                  <div className="relative flex-1 min-w-[180px]">
+                                    <select
+                                      className="w-full bg-white border-2 border-primary/50 focus:border-primary rounded-xl outline-none text-xs sm:text-sm font-semibold py-1.5 pl-3 pr-8 h-10 shadow-sm appearance-none cursor-pointer"
+                                      value={selectedTeacherId}
+                                      onChange={(e) => setSelectedTeacherId(e.target.value)}
+                                    >
+                                      <option value="" className="text-muted-foreground italic">Unassigned</option>
+                                      {teachers.map(t => (
+                                        <option key={t.id} value={t.id}>{t.name}</option>
+                                      ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReassignTeacher(s.id, selectedTeacherId, teacherChangeReason)}
+                                    disabled={reassigningStudentId === s.id}
+                                    className="h-10 px-3 text-xs bg-primary hover:bg-primary/90 active:scale-95 text-white rounded-xl font-bold flex items-center justify-center gap-1 shadow-sm transition-all disabled:opacity-50 shrink-0 cursor-pointer"
                                   >
-                                    <option value="" className="text-muted-foreground italic">Unassigned</option>
-                                    {teachers.map(t => (
-                                      <option key={t.id} value={t.id}>{t.name}</option>
-                                    ))}
-                                  </select>
-                                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                                    {reassigningStudentId === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingStudentId(null)
+                                      setSelectedTeacherId('')
+                                      setTeacherChangeReason('')
+                                    }}
+                                    className="h-10 px-2.5 text-xs border-2 border-border hover:bg-muted text-muted-foreground hover:text-foreground rounded-xl font-semibold transition-all shrink-0 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleReassignTeacher(s.id, selectedTeacherId)}
-                                  disabled={reassigningStudentId === s.id}
-                                  className="h-10 px-3 text-xs bg-primary hover:bg-primary/90 active:scale-95 text-white rounded-xl font-bold flex items-center justify-center gap-1 shadow-sm transition-all disabled:opacity-50 shrink-0"
-                                >
-                                  {reassigningStudentId === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingStudentId(null)
-                                    setSelectedTeacherId('')
-                                  }}
-                                  className="h-10 px-2.5 text-xs border-2 border-border hover:bg-muted text-muted-foreground hover:text-foreground rounded-xl font-semibold transition-all shrink-0"
-                                >
-                                  Cancel
-                                </button>
+                                <Input
+                                  type="text"
+                                  value={teacherChangeReason}
+                                  onChange={(e) => setTeacherChangeReason(e.target.value)}
+                                  placeholder="Reason for change (optional)..."
+                                  className="h-9 text-base sm:text-xs bg-white border border-border/80 font-medium"
+                                />
                               </div>
                             ) : (
                               <div className="flex items-center gap-2.5">
@@ -1898,6 +1915,7 @@ export default function SuperAdminDashboard() {
                                       onClick={() => {
                                         setEditingStudentId(s.id)
                                         setSelectedTeacherId(s.teacher_id || '')
+                                        setTeacherChangeReason('')
                                       }}
                                     >
                                       <Pencil className="h-3 w-3" />
@@ -1916,6 +1934,7 @@ export default function SuperAdminDashboard() {
                                       onClick={() => {
                                         setEditingStudentId(s.id)
                                         setSelectedTeacherId('')
+                                        setTeacherChangeReason('')
                                       }}
                                     >
                                       <UserPlus className="h-3 w-3" />
@@ -2854,6 +2873,34 @@ export default function SuperAdminDashboard() {
                       <ProfileItem label="Address" value={selectedProfile.address} />
                       <ProfileItem label="Academy Joined Date" value={selectedProfile.academy_joined_date ? format(parseISO(selectedProfile.academy_joined_date), 'MMM d, yyyy') : (selectedProfile.joined_date ? format(parseISO(selectedProfile.joined_date), 'MMM d, yyyy') : 'N/A')} />
                     </div>
+
+                    {/* Simplified Teacher Change History Log */}
+                    {Array.isArray(selectedProfile.teacher_history) && selectedProfile.teacher_history.length > 0 && (
+                      <div className="p-3 rounded-xl border border-border/70 bg-muted/20 space-y-2">
+                        <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+                          Teacher Change History
+                        </p>
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                          {selectedProfile.teacher_history.map((entry: any, idx: number) => (
+                            <div key={idx} className="text-xs bg-white px-2.5 py-2 rounded-lg border border-border/60 space-y-0.5">
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <span className="font-bold text-foreground">
+                                  Previous: {entry.previous_teacher_name || 'Unassigned'} → {entry.new_teacher_name || 'Unassigned'}
+                                </span>
+                                <span className="text-[10px] font-semibold text-muted-foreground">
+                                  {entry.changed_at ? format(new Date(entry.changed_at), 'MMM d, yyyy') : ''}
+                                </span>
+                              </div>
+                              {entry.reason && (
+                                <p className="text-[11px] text-muted-foreground font-medium">
+                                  Reason: {entry.reason}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     
                     {/* Academic Level & Status Management */}
                     <div className="pt-2 border-t border-border space-y-3">

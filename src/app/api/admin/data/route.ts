@@ -140,6 +140,7 @@ export async function GET(request: Request) {
         gender: resolvedGender,
         login_revoked: loginRevoked,
         stopped_by: stoppedBy,
+        teacher_history: Array.isArray(meta.teacher_history) ? meta.teacher_history : [],
         student_profiles: spList.map((p: any) => ({
           ...p,
           year: p.year || p.class_name || resolvedYear,

@@ -459,6 +459,7 @@ export async function PATCH(request: Request) {
     const body = await request.json()
     const targetUserId = body.userId || body.studentId
     const newTeacherId = body.teacherId !== undefined ? body.teacherId : (body.newTeacherId !== undefined ? body.newTeacherId : undefined)
+    const teacherChangeReason = typeof body.teacherChangeReason === 'string' ? body.teacherChangeReason.trim() : ''
     const newEmail = body.newEmail || (body.email && body.email !== body.currentEmail ? body.email : undefined)
     const newPassword = body.newPassword
     const newGender = body.gender !== undefined ? (body.gender ? String(body.gender).trim().toLowerCase() : null) : undefined
@@ -530,6 +531,54 @@ export async function PATCH(request: Request) {
           .eq('status', 'scheduled')
 
         if (deleteClassesError) throw deleteClassesError
+      }
+
+      if (oldTeacherId !== effectiveTeacherId) {
+        try {
+          const resolveTeacherName = async (tId: string | null) => {
+            if (!tId) return 'Unassigned'
+            const { data: tp } = await supabaseAdmin
+              .from('teacher_profiles')
+              .select('name, full_name')
+              .or(`user_id.eq.${tId},id.eq.${tId}`)
+              .limit(1)
+              .maybeSingle()
+            if (tp?.name || tp?.full_name) return tp.name || tp.full_name
+            const { data: prof } = await supabaseAdmin
+              .from('profiles')
+              .select('email')
+              .eq('id', tId)
+              .maybeSingle()
+            return prof?.email || 'Unknown Teacher'
+          }
+
+          const [oldTeacherName, newTeacherName, userRecordRes] = await Promise.all([
+            resolveTeacherName(oldTeacherId),
+            resolveTeacherName(effectiveTeacherId),
+            supabaseAdmin.auth.admin.getUserById(targetUserId),
+          ])
+
+          const currentMeta = userRecordRes?.data?.user?.user_metadata || {}
+          const existingHistory = Array.isArray(currentMeta.teacher_history) ? currentMeta.teacher_history : []
+          const newEntry = {
+            previous_teacher_id: oldTeacherId,
+            previous_teacher_name: oldTeacherName,
+            new_teacher_id: effectiveTeacherId,
+            new_teacher_name: newTeacherName,
+            reason: teacherChangeReason,
+            changed_at: new Date().toISOString(),
+            changed_by: (authCheck as any).user?.email || 'Super Admin',
+          }
+
+          await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+            user_metadata: {
+              ...currentMeta,
+              teacher_history: [newEntry, ...existingHistory].slice(0, 25),
+            },
+          })
+        } catch (histErr) {
+          console.warn('Could not record teacher change history:', histErr)
+        }
       }
     }
 
