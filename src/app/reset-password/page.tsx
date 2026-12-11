@@ -26,8 +26,15 @@ export default function ResetPasswordPage() {
       try {
         if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search)
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
           const code = params.get('code')
-          const errParam = params.get('error_description') || params.get('error')
+          const tokenHash = params.get('token_hash')
+          const typeParam = params.get('type')
+          const errParam =
+            params.get('error_description') ||
+            params.get('error') ||
+            hashParams.get('error_description') ||
+            hashParams.get('error')
 
           if (errParam) {
             setStatusMessage({
@@ -37,6 +44,26 @@ export default function ResetPasswordPage() {
             setHasValidSession(false)
             setIsReady(true)
             return
+          }
+
+          if (tokenHash && typeParam === 'recovery') {
+            const { data, error } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: 'recovery',
+            })
+            if (!error && data?.session) {
+              setHasValidSession(true)
+              setIsReady(true)
+              return
+            } else if (error) {
+              setStatusMessage({
+                type: 'error',
+                text: 'This password reset link has expired or is invalid. Please request a new one.'
+              })
+              setHasValidSession(false)
+              setIsReady(true)
+              return
+            }
           }
 
           if (code) {
