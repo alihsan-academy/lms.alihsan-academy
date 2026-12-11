@@ -19,6 +19,28 @@ export default function ResetPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success' | ''; text: string }>({ type: '', text: '' })
   const [hasValidSession, setHasValidSession] = useState<boolean | null>(null)
+  const [loginPath, setLoginPath] = useState<string>('/student/login')
+
+  const resolveLoginPathForUser = async (userObj: any) => {
+    try {
+      let role = userObj?.user_metadata?.role
+      if (!role && userObj?.id) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', userObj.id)
+          .maybeSingle()
+        role = prof?.role
+      }
+      if (role === 'teacher') {
+        setLoginPath('/teacher/login')
+      } else if (role === 'admin' || role === 'superadmin') {
+        setLoginPath('/portal-superadmin/login')
+      } else if (role === 'student') {
+        setLoginPath('/student/login')
+      }
+    } catch {}
+  }
 
   useEffect(() => {
     // Listen for the password recovery auth event or active session
@@ -52,6 +74,7 @@ export default function ResetPasswordPage() {
               type: 'recovery',
             })
             if (!error && data?.session) {
+              await resolveLoginPathForUser(data.session.user)
               setHasValidSession(true)
               setIsReady(true)
               return
@@ -69,6 +92,7 @@ export default function ResetPasswordPage() {
           if (code) {
             const { data, error } = await supabase.auth.exchangeCodeForSession(code)
             if (!error && data?.session) {
+              await resolveLoginPathForUser(data.session.user)
               setHasValidSession(true)
               setIsReady(true)
               return
@@ -86,6 +110,7 @@ export default function ResetPasswordPage() {
 
         const { data: { session } } = await supabase.auth.getSession()
         if (session) {
+          await resolveLoginPathForUser(session.user)
           setHasValidSession(true)
           setIsReady(true)
           return
@@ -113,8 +138,11 @@ export default function ResetPasswordPage() {
       }
     }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') {
+        if (session?.user) {
+          await resolveLoginPathForUser(session.user)
+        }
         setHasValidSession(true)
         setIsReady(true)
       }
@@ -149,6 +177,11 @@ export default function ResetPasswordPage() {
     setIsSubmitting(true)
 
     try {
+      const { data: { user: activeUser } } = await supabase.auth.getUser()
+      if (activeUser) {
+        await resolveLoginPathForUser(activeUser)
+      }
+
       const { error } = await supabase.auth.updateUser({ password })
 
       if (error) {
@@ -187,7 +220,7 @@ export default function ResetPasswordPage() {
 
       {/* Header */}
       <header className="relative z-10 max-w-xl mx-auto w-full flex items-center justify-between py-3 sm:py-4 border-b border-[#DDE4E0]">
-        <Link href="/login" className="flex items-center gap-2.5 sm:gap-3 group">
+        <Link href={loginPath} className="flex items-center gap-2.5 sm:gap-3 group">
           <svg
             style={{ width: '32px', height: '38px', flexShrink: 0 }}
             viewBox="0 0 100 120"
@@ -210,7 +243,7 @@ export default function ResetPasswordPage() {
           </div>
         </Link>
         <Link 
-          href="/login" 
+          href={loginPath} 
           className="text-xs font-semibold text-[#5C7066] hover:text-[#1A6B4A] flex items-center gap-1 transition-colors min-h-[44px] py-2 px-1"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Login
@@ -247,7 +280,7 @@ export default function ResetPasswordPage() {
                 </div>
               </div>
               <Link
-                href="/login"
+                href={loginPath}
                 className="w-full h-11 min-h-[44px] rounded-lg bg-[#1A6B4A] hover:bg-[#15583D] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center transition-all shadow-xs"
               >
                 Request a New Reset Link
@@ -263,7 +296,7 @@ export default function ResetPasswordPage() {
                 </div>
               </div>
               <Link
-                href="/login"
+                href={loginPath}
                 className="w-full h-11 min-h-[44px] rounded-lg bg-[#1A6B4A] hover:bg-[#15583D] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center transition-all shadow-xs"
               >
                 Proceed to Login
