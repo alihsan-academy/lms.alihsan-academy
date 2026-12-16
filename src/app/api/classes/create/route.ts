@@ -77,6 +77,13 @@ export async function POST(request: Request) {
     const utcOffset = new Date(dateTimeString).getTime() - ukDate.getTime()
     const scheduledUTC = new Date(new Date(dateTimeString).getTime() + utcOffset)
 
+    if (isNaN(scheduledUTC.getTime()) || scheduledUTC.getTime() <= Date.now()) {
+      return NextResponse.json(
+        { error: 'Cannot schedule a class in the past. Please choose a future UK date and time.' },
+        { status: 400 }
+      )
+    }
+
     // Resolve Google Meet Link: auto-generate via Google Calendar/Meet API if not manually passed
     let effectiveMeetLink = (meetLink && typeof meetLink === 'string' && meetLink.trim()) ? meetLink.trim() : null
     let googleEventId: string | null = null

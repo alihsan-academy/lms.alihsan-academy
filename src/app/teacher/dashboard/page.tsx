@@ -289,6 +289,19 @@ export default function TeacherDashboard() {
       toast.error('Please select a new date and time.')
       return
     }
+    const dateTimeString = `${postponeDate}T${postponeTime}:00`
+    const ukDate = new Date(
+      new Date(dateTimeString).toLocaleString('en-US', {
+        timeZone: 'Europe/London',
+      })
+    )
+    const utcOffset = new Date(dateTimeString).getTime() - ukDate.getTime()
+    const newScheduledUTC = new Date(new Date(dateTimeString).getTime() + utcOffset)
+    if (isNaN(newScheduledUTC.getTime()) || newScheduledUTC.getTime() <= Date.now()) {
+      toast.error('Cannot postpone a class to a past date or time. Please select a future UK date and time.')
+      return
+    }
+
     setIsPostponing(true)
     try {
       const res = await fetch('/api/classes/manage', {
@@ -3097,16 +3110,22 @@ function CreateClassForm({
       return
     }
     
+    const dateTimeString = `${formData.date}T${formData.time}:00`
+    const ukDate = new Date(
+      new Date(dateTimeString).toLocaleString('en-US', {
+        timeZone: 'Europe/London'
+      })
+    )
+    const utcOffset = new Date(dateTimeString).getTime() - ukDate.getTime()
+    const scheduledUTC = new Date(new Date(dateTimeString).getTime() + utcOffset)
+
+    if (isNaN(scheduledUTC.getTime()) || scheduledUTC.getTime() <= Date.now()) {
+      toast.error('Cannot schedule a class in the past. Please select a future UK date and time.')
+      return
+    }
+
     setIsSubmitting(true)
     try {
-      const dateTimeString = `${formData.date}T${formData.time}:00`
-      const ukDate = new Date(
-        new Date(dateTimeString).toLocaleString('en-US', {
-          timeZone: 'Europe/London'
-        })
-      )
-      const utcOffset = new Date(dateTimeString).getTime() - ukDate.getTime()
-      const scheduledUTC = new Date(new Date(dateTimeString).getTime() + utcOffset)
 
       const sessionTitle = formData.title.trim() || 'Moral Class Alihsan Academy'
 

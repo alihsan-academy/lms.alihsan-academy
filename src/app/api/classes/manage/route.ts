@@ -96,6 +96,13 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Invalid date or time format' }, { status: 400 })
     }
 
+    if (newScheduledUTC.getTime() <= Date.now()) {
+      return NextResponse.json(
+        { error: 'Cannot postpone a class to a past date or time. Please choose a future UK date and time.' },
+        { status: 400 }
+      )
+    }
+
     const existingMeta = parseMetadata(existingClass.recording_url)
     const groupId = existingMeta.group_id || null
 
