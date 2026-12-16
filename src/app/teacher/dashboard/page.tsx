@@ -714,8 +714,10 @@ export default function TeacherDashboard() {
       setClassDuration('')
       setCompletionStatus('present')
       
-      await fetchClasses(selectedStudentId)
-      await fetchAllTeacherData()
+      await Promise.all([
+        fetchClasses(selectedStudentId),
+        fetchAllTeacherData(),
+      ])
     } catch (error: any) {
       toast.error(error.message)
     } finally {

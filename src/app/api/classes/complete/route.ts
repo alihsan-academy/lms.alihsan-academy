@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     // Verify class exists and get teacher_id, scheduled_at, recording_url, and meet_link
     const { data: classRecord, error: fetchClassError } = await supabaseAdmin
       .from('classes')
-      .select('id, teacher_id, scheduled_at, recording_url, meet_link')
+      .select('id, teacher_id, scheduled_at, status, recording_url, meet_link')
       .eq('id', classId)
       .single()
 
@@ -75,6 +75,11 @@ export async function POST(request: Request) {
     let detectedRecordingUrl: string | null = null
     let resolvedStatus: string = existingMeta.status_detail || 'present'
 
+    const alreadyEvaluated =
+      classRecord.status === 'completed' &&
+      (Boolean(existingMeta.group_attendance_confirmed) ||
+        (typeof existingMeta.duration_minutes === 'number' && existingMeta.duration_minutes > 0))
+
     if (isPrivileged) {
       if (typeof durationMinutes === 'number' && durationMinutes > 0) {
         finalDuration = Math.round(durationMinutes)
@@ -82,7 +87,7 @@ export async function POST(request: Request) {
       if (status) {
         resolvedStatus = status
       }
-    } else if (classRecord.meet_link) {
+    } else if (classRecord.meet_link && !alreadyEvaluated) {
       const [{ data: teacherProfile }, { data: teacherDetails }] = await Promise.all([
         supabaseAdmin.from('profiles').select('email').eq('id', classRecord.teacher_id).maybeSingle(),
         supabaseAdmin.from('teacher_profiles').select('name, full_name').eq('user_id', classRecord.teacher_id).maybeSingle(),
@@ -154,67 +159,70 @@ export async function POST(request: Request) {
 
     const nowIso = new Date().toISOString()
 
-    for (const target of targetClasses) {
-      let targetMetaPayload = metaPayload
-      let targetDbStatus: 'present' | 'absent' = resolvedStatus === 'present' ? 'present' : 'absent'
+    await Promise.all(
+      targetClasses.map(async (target) => {
+        let targetMetaPayload = metaPayload
+        let targetDbStatus: 'present' | 'absent' = resolvedStatus === 'present' ? 'present' : 'absent'
 
-      if (useGroupChecklist) {
-        const isPresent = presentStudentIds.includes(target.student_id)
-        const targetDetail = isPresent ? 'present' : 'student_unavailable'
-        const targetDuration = isPresent ? finalDuration : 0
-        targetDbStatus = isPresent ? 'present' : 'absent'
-        targetMetaPayload = JSON.stringify({
-          ...baseMetaObj,
-          status_detail: targetDetail,
-          reason: targetDetail,
-          duration_minutes: targetDuration,
-          auto_marked: false,
-          group_attendance_confirmed: true,
-        })
-      }
-
-      const { error: clsUpdateErr } = await supabaseAdmin
-        .from('classes')
-        .update({
-          status: 'completed',
-          recording_url: targetMetaPayload,
-        })
-        .eq('id', target.id)
-
-      if (clsUpdateErr) throw clsUpdateErr
-
-      const { data: existingAttendance } = await supabaseAdmin
-        .from('attendance')
-        .select('id')
-        .eq('class_id', target.id)
-        .maybeSingle()
-
-      if (existingAttendance) {
-        const { error: attUpdateErr } = await supabaseAdmin
-          .from('attendance')
-          .update({
-            status: targetDbStatus,
-            marked_at: nowIso,
+        if (useGroupChecklist) {
+          const isPresent = presentStudentIds.includes(target.student_id)
+          const targetDetail = isPresent ? 'present' : 'student_unavailable'
+          const targetDuration = isPresent ? finalDuration : 0
+          targetDbStatus = isPresent ? 'present' : 'absent'
+          targetMetaPayload = JSON.stringify({
+            ...baseMetaObj,
+            status_detail: targetDetail,
+            reason: targetDetail,
+            duration_minutes: targetDuration,
+            auto_marked: false,
+            group_attendance_confirmed: true,
           })
-          .eq('id', existingAttendance.id)
-
-        if (attUpdateErr) throw attUpdateErr
-      } else {
-        const { error: attendanceError } = await supabaseAdmin
-          .from('attendance')
-          .insert({
-            class_id: target.id,
-            student_id: target.student_id,
-            teacher_id: classRecord.teacher_id,
-            status: targetDbStatus,
-            marked_at: nowIso,
-          })
-
-        if (attendanceError && attendanceError.code !== '23505') {
-          throw attendanceError
         }
-      }
-    }
+
+        const [{ error: clsUpdateErr }, { data: existingAttendance }] = await Promise.all([
+          supabaseAdmin
+            .from('classes')
+            .update({
+              status: 'completed',
+              recording_url: targetMetaPayload,
+            })
+            .eq('id', target.id),
+          supabaseAdmin
+            .from('attendance')
+            .select('id')
+            .eq('class_id', target.id)
+            .maybeSingle(),
+        ])
+
+        if (clsUpdateErr) throw clsUpdateErr
+
+        if (existingAttendance) {
+          const { error: attUpdateErr } = await supabaseAdmin
+            .from('attendance')
+            .update({
+              status: targetDbStatus,
+              marked_at: nowIso,
+            })
+            .eq('id', existingAttendance.id)
+
+          if (attUpdateErr) throw attUpdateErr
+        } else {
+          const { error: attendanceError } = await supabaseAdmin
+            .from('attendance')
+            .insert({
+              class_id: target.id,
+              student_id: target.student_id,
+              teacher_id: classRecord.teacher_id,
+              status: targetDbStatus,
+              marked_at: nowIso,
+            })
+
+          if (attendanceError && attendanceError.code !== '23505') {
+            throw attendanceError
+          }
+        }
+      })
+    )
 
     return NextResponse.json({ success: true })
   } catch (error: any) {
