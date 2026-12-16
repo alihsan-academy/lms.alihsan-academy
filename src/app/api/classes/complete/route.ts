@@ -150,7 +150,7 @@ export async function POST(request: Request) {
       Array.isArray(presentStudentIds) &&
       !!existingMeta.is_group &&
       !!existingMeta.group_id &&
-      resolvedStatus !== 'teacher_unavailable'
+      (presentStudentIds.length > 0 || resolvedStatus !== 'teacher_unavailable')
 
     const nowIso = new Date().toISOString()
 

@@ -620,7 +620,7 @@ export default function TeacherDashboard() {
               return (
                 clsMeta.is_group &&
                 clsMeta.group_id === meta.group_id &&
-                cls.scheduled_at === pendingCompleteClass.scheduled_at
+                new Date(cls.scheduled_at).getTime() === new Date(pendingCompleteClass.scheduled_at).getTime()
               )
             })
             const allGroupTargets = siblingClasses.length > 0
@@ -1564,7 +1564,7 @@ export default function TeacherDashboard() {
                                     if (parsed.is_group && parsed.group_id) {
                                       const siblingClasses = allTeacherClasses.filter((cls: any) => {
                                         const cm = parseClassMetadata(cls, undefined)
-                                        return cm.is_group && cm.group_id === parsed.group_id && cls.scheduled_at === c.scheduled_at
+                                        return cm.is_group && cm.group_id === parsed.group_id && new Date(cls.scheduled_at).getTime() === new Date(c.scheduled_at).getTime()
                                       })
                                       const hasConfirmed = siblingClasses.some((cls: any) => {
                                         try {
@@ -2069,7 +2069,7 @@ export default function TeacherDashboard() {
                         allTeacherClasses
                           .filter((cls: any) => {
                             const cm = parseClassMetadata(cls, undefined)
-                            return cm.is_group && cm.group_id === meta.group_id && cls.scheduled_at === pendingCompleteClass.scheduled_at
+                            return cm.is_group && cm.group_id === meta.group_id && new Date(cls.scheduled_at).getTime() === new Date(pendingCompleteClass.scheduled_at).getTime()
                           })
                           .map((cls: any) => [cls.student_id, students.find((s) => s.id === cls.student_id)])
                       ).entries()
@@ -2257,7 +2257,7 @@ export default function TeacherDashboard() {
                           allTeacherClasses
                             .filter((cls: any) => {
                               const cm = parseClassMetadata(cls, undefined)
-                              return cm.is_group && cm.group_id === meta.group_id && cls.scheduled_at === pendingCompleteClass.scheduled_at
+                              return cm.is_group && cm.group_id === meta.group_id && new Date(cls.scheduled_at).getTime() === new Date(pendingCompleteClass.scheduled_at).getTime()
                             })
                             .map((cls: any) => [cls.student_id, students.find((s) => s.id === cls.student_id)])
                         ).entries()
