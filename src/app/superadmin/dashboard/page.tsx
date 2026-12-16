@@ -539,6 +539,97 @@ export default function SuperAdminDashboard() {
     educational_qualifications: '',
   })
 
+  const [isEditingStudent, setIsEditingStudent] = useState(false)
+  const [isSavingStudent, setIsSavingStudent] = useState(false)
+  const [editStudentForm, setEditStudentForm] = useState({
+    name: '',
+    dob: '',
+    guardian_name: '',
+    guardian_mobile: '',
+    address: '',
+    academy_joined_date: '',
+    gender: '',
+  })
+
+  const startEditStudent = () => {
+    if (!selectedProfile) return
+    const rawDob = selectedProfile.dob || selectedProfile.date_of_birth || ''
+    const cleanDob = rawDob.includes('T') ? rawDob.split('T')[0] : rawDob
+    const rawJoined = selectedProfile.academy_joined_date || selectedProfile.joined_date || ''
+    const cleanJoined = rawJoined.includes('T') ? rawJoined.split('T')[0] : rawJoined
+    setEditStudentForm({
+      name: selectedProfile.name || '',
+      dob: cleanDob,
+      guardian_name: selectedProfile.guardian_name || '',
+      guardian_mobile: selectedProfile.guardian_mobile || '',
+      address: selectedProfile.address || '',
+      academy_joined_date: cleanJoined,
+      gender: selectedProfile.gender ? String(selectedProfile.gender).toLowerCase() : '',
+    })
+    setIsEditingStudent(true)
+  }
+
+  async function handleSaveStudentProfile(e?: React.FormEvent) {
+    if (e) e.preventDefault()
+    if (!selectedProfile) return
+    if (!editStudentForm.name.trim()) {
+      toast.error('Student name cannot be empty')
+      return
+    }
+
+    setIsSavingStudent(true)
+    try {
+      const targetStudentId = selectedProfile.user_id || selectedProfile.id
+      const headers = await getAuthHeaders()
+      const response = await fetch('/api/admin/student-profile', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          studentId: targetStudentId,
+          name: editStudentForm.name.trim(),
+          dob: editStudentForm.dob || null,
+          guardianName: editStudentForm.guardian_name || null,
+          guardianMobile: editStudentForm.guardian_mobile || null,
+          address: editStudentForm.address || null,
+          academyJoinedDate: editStudentForm.academy_joined_date || null,
+          gender: editStudentForm.gender || null,
+        }),
+      })
+
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to update student profile')
+      }
+
+      const updatedProfile = {
+        ...selectedProfile,
+        name: editStudentForm.name.trim(),
+        dob: editStudentForm.dob || null,
+        date_of_birth: editStudentForm.dob || null,
+        guardian_name: editStudentForm.guardian_name || null,
+        guardian_mobile: editStudentForm.guardian_mobile || null,
+        address: editStudentForm.address || null,
+        academy_joined_date: editStudentForm.academy_joined_date || null,
+        joined_date: editStudentForm.academy_joined_date || null,
+        gender: editStudentForm.gender || null,
+      }
+      setSelectedProfile(updatedProfile)
+      setInlineGender(editStudentForm.gender || '')
+
+      setStudents(prev => prev.map(s => (s.id === selectedProfile.id || s.user_id === targetStudentId) ? { ...s, ...updatedProfile } : s))
+      setAllUsers(prev => prev.map(u => (u.id === selectedProfile.id || u.id === targetStudentId) ? { ...u, name: editStudentForm.name.trim() } : u))
+
+      toast.success('Student profile updated successfully.')
+      setIsEditingStudent(false)
+      fetchData()
+    } catch (err: any) {
+      console.error('Error saving student profile:', err)
+      toast.error(err.message || 'Failed to save student details')
+    } finally {
+      setIsSavingStudent(false)
+    }
+  }
+
   const startEditTeacher = () => {
     if (!selectedProfile) return
     const rawDoj = selectedProfile.date_of_joining || selectedProfile.joined_date || selectedProfile.doj || ''
@@ -2811,9 +2902,30 @@ export default function SuperAdminDashboard() {
             >
             <div className="p-4 sm:p-5 border-b border-border flex justify-between items-center bg-muted/30">
               <h3 className="text-base sm:text-lg font-bold text-foreground">
-                {selectedProfile.role === 'student' ? 'Student Profile' : (isEditingTeacher ? 'Edit Teacher Profile' : 'Teacher Profile')}
+                {selectedProfile.role === 'student'
+                  ? (isEditingStudent ? 'Edit Student Profile' : 'Student Profile')
+                  : (isEditingTeacher ? 'Edit Teacher Profile' : 'Teacher Profile')}
               </h3>
               <div className="flex items-center gap-2">
+                {selectedProfile.role === 'student' && !isEditingStudent && (
+                  <button 
+                    type="button"
+                    onClick={startEditStudent}
+                    className="flex items-center gap-1.5 font-bold text-xs h-8 px-3 rounded-lg border border-border bg-white hover:bg-muted text-foreground transition-colors cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-primary" />
+                    <span>Edit</span>
+                  </button>
+                )}
+                {selectedProfile.role === 'student' && isEditingStudent && (
+                  <button 
+                    type="button"
+                    onClick={() => setIsEditingStudent(false)}
+                    className="font-bold text-xs h-8 px-3 rounded-lg text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
                 {selectedProfile.role === 'teacher' && !isEditingTeacher && (
                   <button 
                     type="button"
@@ -2835,7 +2947,7 @@ export default function SuperAdminDashboard() {
                 )}
                 <button 
                   type="button"
-                  onClick={() => { setIsProfileModalOpen(false); setIsEditingTeacher(false); }}
+                  onClick={() => { setIsProfileModalOpen(false); setIsEditingTeacher(false); setIsEditingStudent(false); }}
                   className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 >
                   <X className="h-5 w-5" />
@@ -2861,18 +2973,141 @@ export default function SuperAdminDashboard() {
               <div className="space-y-4">
                 {selectedProfile.role === 'student' ? (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-muted/15 rounded-xl border border-border/50">
-                      <ProfileItem label="Assigned Teacher" value={teachers.find(t => t.id === selectedProfile.teacher_id)?.name || 'Unassigned'} />
-                      <ProfileItem label="Gender" value={selectedProfile.gender ? (selectedProfile.gender.charAt(0).toUpperCase() + selectedProfile.gender.slice(1).toLowerCase()) : 'Not Specified'} />
-                      <ProfileItem label="Syllabus" value={selectedProfile.syllabus || 'Not Assigned'} />
-                      <ProfileItem label="Class / Year" value={normalizeYear(selectedProfile.year, selectedProfile.class_name)} />
-                      <ProfileItem label="Term" value={normalizeTerm(selectedProfile.term)} />
-                      <ProfileItem label="Date of Birth" value={selectedProfile.dob ? format(parseISO(selectedProfile.dob), 'MMM d, yyyy') : 'N/A'} />
-                      <ProfileItem label="Guardian Name" value={selectedProfile.guardian_name} />
-                      <ProfileItem label="Guardian Mobile" value={selectedProfile.guardian_mobile} />
-                      <ProfileItem label="Address" value={selectedProfile.address} />
-                      <ProfileItem label="Academy Joined Date" value={selectedProfile.academy_joined_date ? format(parseISO(selectedProfile.academy_joined_date), 'MMM d, yyyy') : (selectedProfile.joined_date ? format(parseISO(selectedProfile.joined_date), 'MMM d, yyyy') : 'N/A')} />
-                    </div>
+                    {isEditingStudent ? (
+                      <div className="space-y-3 p-3.5 bg-muted/20 rounded-xl border border-border">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1 sm:col-span-2">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Full Name *
+                            </Label>
+                            <Input
+                              value={editStudentForm.name}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, name: e.target.value }))}
+                              placeholder="Enter student full name"
+                              className="font-medium bg-white h-10 text-base sm:text-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Date of Birth
+                            </Label>
+                            <Input
+                              type="date"
+                              value={editStudentForm.dob}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, dob: e.target.value }))}
+                              className="font-medium bg-white h-10 text-base sm:text-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Gender
+                            </Label>
+                            <select
+                              value={editStudentForm.gender}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, gender: e.target.value }))}
+                              className="w-full h-10 px-3 rounded-lg border border-border bg-white font-medium text-base sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            >
+                              <option value="">Not Specified</option>
+                              <option value="male">Male</option>
+                              <option value="female">Female</option>
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Guardian Name
+                            </Label>
+                            <Input
+                              value={editStudentForm.guardian_name}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, guardian_name: e.target.value }))}
+                              placeholder="Father / Guardian name"
+                              className="font-medium bg-white h-10 text-base sm:text-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Guardian Mobile
+                            </Label>
+                            <Input
+                              value={editStudentForm.guardian_mobile}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, guardian_mobile: e.target.value }))}
+                              placeholder="e.g. +44 7123 456789"
+                              className="font-medium bg-white h-10 text-base sm:text-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1 sm:col-span-2">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Academy Joined Date
+                            </Label>
+                            <Input
+                              type="date"
+                              value={editStudentForm.academy_joined_date}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, academy_joined_date: e.target.value }))}
+                              className="font-medium bg-white h-10 text-base sm:text-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1 sm:col-span-2">
+                            <Label className="font-bold text-foreground text-xs uppercase tracking-wider">
+                              Address
+                            </Label>
+                            <Textarea
+                              value={editStudentForm.address}
+                              onChange={(e) => setEditStudentForm(prev => ({ ...prev, address: e.target.value }))}
+                              placeholder="Enter full residential address"
+                              rows={2}
+                              className="font-medium bg-white resize-none text-base sm:text-sm"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingStudent(false)}
+                            disabled={isSavingStudent}
+                            className="h-9 px-4 font-semibold text-xs rounded-lg border border-border bg-white hover:bg-muted text-foreground transition-colors cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveStudentProfile}
+                            disabled={isSavingStudent}
+                            className="h-9 px-4 bg-primary hover:bg-primary/90 text-white font-bold text-xs flex items-center gap-1.5 rounded-lg shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                          >
+                            {isSavingStudent ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+                                <span>Saving...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Save className="h-3.5 w-3.5" />
+                                <span>Save Changes</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-muted/15 rounded-xl border border-border/50">
+                        <ProfileItem label="Assigned Teacher" value={teachers.find(t => t.id === selectedProfile.teacher_id)?.name || 'Unassigned'} />
+                        <ProfileItem label="Gender" value={selectedProfile.gender ? (selectedProfile.gender.charAt(0).toUpperCase() + selectedProfile.gender.slice(1).toLowerCase()) : 'Not Specified'} />
+                        <ProfileItem label="Syllabus" value={selectedProfile.syllabus || 'Not Assigned'} />
+                        <ProfileItem label="Class / Year" value={normalizeYear(selectedProfile.year, selectedProfile.class_name)} />
+                        <ProfileItem label="Term" value={normalizeTerm(selectedProfile.term)} />
+                        <ProfileItem label="Date of Birth" value={selectedProfile.dob ? format(parseISO(selectedProfile.dob), 'MMM d, yyyy') : 'N/A'} />
+                        <ProfileItem label="Guardian Name" value={selectedProfile.guardian_name} />
+                        <ProfileItem label="Guardian Mobile" value={selectedProfile.guardian_mobile} />
+                        <ProfileItem label="Address" value={selectedProfile.address} />
+                        <ProfileItem label="Academy Joined Date" value={selectedProfile.academy_joined_date ? format(parseISO(selectedProfile.academy_joined_date), 'MMM d, yyyy') : (selectedProfile.joined_date ? format(parseISO(selectedProfile.joined_date), 'MMM d, yyyy') : 'N/A')} />
+                      </div>
+                    )}
 
                     {/* Simplified Teacher Change History Log */}
                     {Array.isArray(selectedProfile.teacher_history) && selectedProfile.teacher_history.length > 0 && (
