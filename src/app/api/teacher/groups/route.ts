@@ -70,8 +70,8 @@ export async function POST(request: Request) {
       if (!name) {
         return NextResponse.json({ error: 'Group name is required' }, { status: 400 })
       }
-      if (studentIds.length === 0) {
-        return NextResponse.json({ error: 'At least one student must be added to the group' }, { status: 400 })
+      if (studentIds.length < 2) {
+        return NextResponse.json({ error: 'A group requires at least 2 students.' }, { status: 400 })
       }
 
       const newGroup: StudentGroup = {
@@ -97,8 +97,8 @@ export async function POST(request: Request) {
       if (!name) {
         return NextResponse.json({ error: 'Group name cannot be empty' }, { status: 400 })
       }
-      if (studentIds.length === 0) {
-        return NextResponse.json({ error: 'At least one student must be in the group' }, { status: 400 })
+      if (studentIds.length < 2) {
+        return NextResponse.json({ error: 'A group requires at least 2 students.' }, { status: 400 })
       }
 
       updatedGroups = updatedGroups.map((g) => {

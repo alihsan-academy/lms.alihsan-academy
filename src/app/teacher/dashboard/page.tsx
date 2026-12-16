@@ -3537,8 +3537,8 @@ function GroupModal({
       toast.error('Please enter a group name')
       return
     }
-    if (selectedIds.length === 0) {
-      toast.error('Please select at least 1 student for the group')
+    if (selectedIds.length < 2) {
+      toast.error('A group requires at least 2 students. For 1 student, schedule an individual class.')
       return
     }
 
