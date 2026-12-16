@@ -1551,50 +1551,86 @@ export default function TeacherDashboard() {
                                 </a>
                               )}
 
-                              {isClassTimeReached ? (
-                                <button
-                                  onClick={() => {
-                                    setPendingCompleteClass(c)
-                                    setCompletionStatus(c.status === 'completed' && parsed.status !== 'present' && parsed.status !== 'scheduled' ? parsed.status : 'present')
-                                    setRecordingUrl(parsed.recording_url || '')
-                                    setClassRemarks(parsed.remarks || '')
-                                    setClassHomework(parsed.homework || '')
-                                    setClassDuration(typeof parsed.duration_minutes === 'number' ? parsed.duration_minutes : '')
-                                    setConfirmAllGroupAbsent(false)
-                                    if (parsed.is_group && parsed.group_id) {
-                                      const siblingClasses = allTeacherClasses.filter((cls: any) => {
-                                        const cm = parseClassMetadata(cls, undefined)
-                                        return cm.is_group && cm.group_id === parsed.group_id && new Date(cls.scheduled_at).getTime() === new Date(c.scheduled_at).getTime()
-                                      })
-                                      const hasConfirmed = siblingClasses.some((cls: any) => {
-                                        try {
-                                          return !!(cls.recording_url && JSON.parse(cls.recording_url).group_attendance_confirmed)
-                                        } catch {
-                                          return false
-                                        }
-                                      })
-                                      if (hasConfirmed) {
-                                        const savedPresent = siblingClasses
-                                          .filter((cls: any) => {
-                                            const cm = parseClassMetadata(cls, allAttendance.find(a => a.class_id === cls.id))
-                                            return cm.status === 'present'
-                                          })
-                                          .map((cls: any) => cls.student_id)
-                                        setGroupPresentStudentIds(savedPresent)
-                                        setConfirmAllGroupAbsent(savedPresent.length === 0)
-                                      } else {
-                                        setGroupPresentStudentIds([])
+                              {isClassTimeReached ? (() => {
+                                const openNotesAndAttendanceModal = () => {
+                                  setPendingCompleteClass(c)
+                                  setCompletionStatus(c.status === 'completed' && parsed.status !== 'present' && parsed.status !== 'scheduled' ? parsed.status : 'present')
+                                  setRecordingUrl(parsed.recording_url || '')
+                                  setClassRemarks(parsed.remarks || '')
+                                  setClassHomework(parsed.homework || '')
+                                  setClassDuration(typeof parsed.duration_minutes === 'number' ? parsed.duration_minutes : '')
+                                  setConfirmAllGroupAbsent(false)
+                                  if (parsed.is_group && parsed.group_id) {
+                                    const siblingClasses = allTeacherClasses.filter((cls: any) => {
+                                      const cm = parseClassMetadata(cls, undefined)
+                                      return cm.is_group && cm.group_id === parsed.group_id && new Date(cls.scheduled_at).getTime() === new Date(c.scheduled_at).getTime()
+                                    })
+                                    const hasConfirmed = siblingClasses.some((cls: any) => {
+                                      try {
+                                        return !!(cls.recording_url && JSON.parse(cls.recording_url).group_attendance_confirmed)
+                                      } catch {
+                                        return false
                                       }
+                                    })
+                                    if (hasConfirmed) {
+                                      const savedPresent = siblingClasses
+                                        .filter((cls: any) => {
+                                          const cm = parseClassMetadata(cls, allAttendance.find(a => a.class_id === cls.id))
+                                          return cm.status === 'present'
+                                        })
+                                        .map((cls: any) => cls.student_id)
+                                      setGroupPresentStudentIds(savedPresent)
+                                      setConfirmAllGroupAbsent(savedPresent.length === 0)
                                     } else {
                                       setGroupPresentStudentIds([])
                                     }
-                                  }} 
-                                  className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-[#1E293B] hover:bg-[#0F172A] text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer"
-                                >
-                                  <BookOpen className="h-3.5 w-3.5 text-amber-300" />
-                                  {c.status === 'completed' ? 'Class Notes & Homework' : 'Add Notes & Homework'}
-                                </button>
-                              ) : (
+                                  } else {
+                                    setGroupPresentStudentIds([])
+                                  }
+                                }
+
+                                let isGroupAttendanceMarked = false
+                                if (parsed.is_group && parsed.group_id) {
+                                  try {
+                                    isGroupAttendanceMarked = !!(c.recording_url && JSON.parse(c.recording_url).group_attendance_confirmed)
+                                  } catch {}
+                                }
+
+                                return (
+                                  <>
+                                    {parsed.is_group && parsed.group_id && (
+                                      <button
+                                        type="button"
+                                        onClick={openNotesAndAttendanceModal}
+                                        className={`w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer ${
+                                          isGroupAttendanceMarked
+                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                            : 'bg-rose-600 hover:bg-rose-700 text-white'
+                                        }`}
+                                      >
+                                        {isGroupAttendanceMarked ? (
+                                          <>
+                                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                                            <span>Attendance Marked</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Users className="h-3.5 w-3.5" />
+                                            <span>Mark Attendance</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    )}
+                                    <button
+                                      onClick={openNotesAndAttendanceModal}
+                                      className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-[#1E293B] hover:bg-[#0F172A] text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer"
+                                    >
+                                      <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+                                      {c.status === 'completed' ? 'Class Notes & Homework' : 'Add Notes & Homework'}
+                                    </button>
+                                  </>
+                                )
+                              })() : (
                                 <div className="w-full sm:w-auto px-3 py-1.5 rounded-xl text-xs font-semibold bg-muted/70 text-muted-foreground border border-border/70 flex items-center justify-center gap-1.5 min-h-[40px]">
                                   <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                   <span>Notes open after class</span>
