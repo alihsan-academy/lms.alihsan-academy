@@ -94,7 +94,7 @@ export async function POST(request: Request) {
           .in('id', targetStudentIds)
 
         const studentNames = studentRecords?.map(s => s.name).filter(Boolean).join(', ') || 'Students'
-        const isGroup = targetStudentIds.length > 1
+        const isGroup = targetStudentIds.length > 1 || Boolean(groupId) || Boolean(groupName)
         const meetSummary = isGroup
           ? `${sessionTitle} (${groupName || 'Group Session'} - ${targetStudentIds.length} students)`
           : `${sessionTitle} (${studentRecords?.[0]?.name || 'Student'})`
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const isGroup = targetStudentIds.length > 1
+    const isGroup = targetStudentIds.length > 1 || Boolean(groupId) || Boolean(groupName)
     const sharedGroupId = isGroup ? (groupId || `grp_sess_${Date.now()}`) : null
 
     const metaPayload = JSON.stringify({
