@@ -94,6 +94,14 @@ export async function POST(request: Request) {
           throw new Error('User exists but could not be loaded from Supabase Auth')
         }
 
+        const existingRole = existingUser.user_metadata?.role
+        if (existingRole && existingRole !== 'student') {
+          return NextResponse.json(
+            { error: 'Forbidden: Email belongs to a non-student account' },
+            { status: 403 }
+          )
+        }
+
         userId = existingUser.id
 
         await supabaseAdmin.auth.admin.updateUserById(userId, {

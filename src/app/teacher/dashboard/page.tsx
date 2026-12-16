@@ -2762,7 +2762,7 @@ export default function TeacherDashboard() {
                         id="teacher-student-year"
                         value={statusFormData.year}
                         onChange={e => setStatusFormData(prev => ({ ...prev, year: e.target.value }))}
-                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-10 cursor-pointer text-foreground"
                       >
                         <option value="">Select Year</option>
                         {Array.from({ length: 10 }, (_, i) => `Year ${i + 1}`).map(yr => (
@@ -2776,7 +2776,7 @@ export default function TeacherDashboard() {
                         id="teacher-student-term"
                         value={statusFormData.term}
                         onChange={e => setStatusFormData(prev => ({ ...prev, term: e.target.value }))}
-                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-10 cursor-pointer text-foreground"
                       >
                         <option value="">Select term</option>
                         <option value="Term-01">Term-01</option>
@@ -2789,7 +2789,7 @@ export default function TeacherDashboard() {
                         id="teacher-student-syllabus"
                         value={statusFormData.syllabus}
                         onChange={e => setStatusFormData(prev => ({ ...prev, syllabus: e.target.value }))}
-                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-xs font-semibold h-10 cursor-pointer text-foreground"
+                        className="w-full rounded-md border border-input bg-white px-2.5 py-2 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-10 cursor-pointer text-foreground"
                       >
                         <option value="">Select syllabus</option>
                         <option value="English Medium Syllabus">English Medium Syllabus</option>

@@ -3159,7 +3159,7 @@ export default function SuperAdminDashboard() {
                             <select
                               value={inlineYear}
                               onChange={(e) => setInlineYear(e.target.value)}
-                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-xs font-semibold h-9 cursor-pointer text-foreground"
+                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer text-foreground"
                             >
                               <option value="">Select Year</option>
                               {Array.from({ length: 10 }, (_, i) => `Year ${i + 1}`).map(yr => (
@@ -3172,7 +3172,7 @@ export default function SuperAdminDashboard() {
                             <select
                               value={normalizeTerm(inlineTerm) === 'Term 01' ? 'Term 01' : normalizeTerm(inlineTerm) === 'Term 02' ? 'Term 02' : inlineTerm}
                               onChange={(e) => setInlineTerm(e.target.value)}
-                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-xs font-semibold h-9 cursor-pointer text-foreground"
+                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer text-foreground"
                             >
                               <option value="">Select term</option>
                               <option value="Term 01">Term 01</option>
@@ -3184,7 +3184,7 @@ export default function SuperAdminDashboard() {
                             <select
                               value={inlineSyllabus || ''}
                               onChange={(e) => setInlineSyllabus(e.target.value)}
-                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-xs font-semibold h-9 cursor-pointer text-foreground"
+                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer text-foreground"
                             >
                               <option value="">Select Syllabus</option>
                               <option value="English Medium Syllabus">English Medium</option>
@@ -3196,7 +3196,7 @@ export default function SuperAdminDashboard() {
                             <select
                               value={inlineGender ? inlineGender.toLowerCase() : ''}
                               onChange={(e) => setInlineGender(e.target.value)}
-                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-xs font-semibold h-9 cursor-pointer text-foreground"
+                              className="w-full rounded-md border border-input bg-white px-2.5 py-1 text-base sm:text-xs font-semibold min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer text-foreground"
                             >
                               <option value="">Select Gender</option>
                               <option value="male">Male</option>
