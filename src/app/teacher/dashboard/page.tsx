@@ -1500,9 +1500,12 @@ export default function TeacherDashboard() {
 
                               {/* Group Class Badge */}
                               {parsed.is_group && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">
+                                <span
+                                  title={parsed.group_name || 'Group Class'}
+                                  className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full"
+                                >
                                   <Users className="h-3 w-3 text-purple-700" />
-                                  <span>{parsed.group_name || 'Group Class'}</span>
+                                  <span>Group</span>
                                 </span>
                               )}
 
