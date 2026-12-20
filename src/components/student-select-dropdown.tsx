@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Check, Search, User } from 'lucide-react';
+import { ChevronDown, Check, Search, User, Users } from 'lucide-react';
 
 export interface StudentOption {
   id: string;
@@ -19,6 +19,7 @@ interface StudentSelectDropdownProps {
   onSelect: (studentId: string) => void;
   disabled?: boolean;
   className?: string;
+  includeAllOption?: boolean;
 }
 
 export function StudentSelectDropdown({
@@ -27,6 +28,7 @@ export function StudentSelectDropdown({
   onSelect,
   disabled = false,
   className = "",
+  includeAllOption = false,
 }: StudentSelectDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -98,7 +100,21 @@ export function StudentSelectDropdown({
         aria-expanded={isOpen}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          {currentStudent ? (
+          {includeAllOption && selectedStudentId === 'all' ? (
+            <>
+              <div className="w-6 h-6 rounded-full bg-[#1A6B4A]/15 text-[#1A6B4A] font-bold text-[11px] flex items-center justify-center shrink-0 border border-[#1A6B4A]/25">
+                <Users className="h-3.5 w-3.5" />
+              </div>
+              <div className="flex items-center gap-1.5 min-w-0 flex-1 truncate">
+                <span className="text-xs sm:text-sm font-bold text-foreground truncate">
+                  All Students
+                </span>
+                <span className="text-[11px] font-mono text-muted-foreground shrink-0">
+                  ({students.length})
+                </span>
+              </div>
+            </>
+          ) : currentStudent ? (
             <>
               <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center shrink-0 overflow-hidden border border-primary/20">
                 {currentStudent.profile_photo ? (
@@ -169,6 +185,39 @@ export function StudentSelectDropdown({
 
             {/* Students List */}
             <div className="max-h-60 overflow-y-auto space-y-0.5 overscroll-contain">
+              {includeAllOption && !searchQuery.trim() && (
+                <>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selectedStudentId === 'all'}
+                    onClick={() => {
+                      onSelect('all');
+                      setIsOpen(false);
+                      setSearchQuery('');
+                    }}
+                    className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                      selectedStudentId === 'all'
+                        ? 'bg-primary/10 text-primary font-semibold'
+                        : 'hover:bg-muted/60 text-foreground'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-6 h-6 rounded-full bg-[#1A6B4A]/15 text-[#1A6B4A] font-bold text-[11px] flex items-center justify-center shrink-0 border border-[#1A6B4A]/25">
+                        <Users className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs truncate font-bold">All Students</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Show schedule across all {students.length} students
+                        </p>
+                      </div>
+                    </div>
+                    {selectedStudentId === 'all' && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                  </button>
+                  <div className="my-1 border-t border-border/60" />
+                </>
+              )}
               {filteredStudents.length > 0 ? (
                 filteredStudents.map((s) => {
                   const isSelected = s.id === selectedStudentId;

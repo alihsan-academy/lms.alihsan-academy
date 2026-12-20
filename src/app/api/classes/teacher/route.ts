@@ -23,12 +23,17 @@ export async function GET(request: Request) {
 
     const supabaseAdmin = getAdminClient()
 
-    const { data: classes, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from('classes')
       .select('*')
       .eq('teacher_id', user.id)
-      .eq('student_id', studentId)
       .order('scheduled_at', { ascending: false })
+
+    if (studentId !== 'all') {
+      query = query.eq('student_id', studentId)
+    }
+
+    const { data: classes, error } = await query
 
     if (error) throw error
 

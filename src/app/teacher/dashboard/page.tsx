@@ -395,7 +395,7 @@ export default function TeacherDashboard() {
 
       const mappedStudents = await fetchStudentsList(user.id)
       if (mappedStudents.length > 0) {
-        setSelectedStudentId(mappedStudents[0].id)
+        setSelectedStudentId('all')
       }
       await fetchAllTeacherData()
       await fetchGroups()
@@ -1213,8 +1213,9 @@ export default function TeacherDashboard() {
                     students={students}
                     selectedStudentId={selectedStudentId}
                     onSelect={(id) => setSelectedStudentId(id)}
+                    includeAllOption
                   />
-                  {students.length > 0 && selectedStudentId && (() => {
+                  {students.length > 0 && selectedStudentId && selectedStudentId !== 'all' && (() => {
                     const s = students.find(st => st.id === selectedStudentId)
                     return s ? (
                       <div className="flex items-center gap-2 justify-end mt-1">
