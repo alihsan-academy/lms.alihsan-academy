@@ -169,7 +169,12 @@ export function generateStudentAttendancePDF({
     doc.text(String(value), x + boxWidth / 2, boxY + 12.5, { align: 'center' })
   }
 
-  renderKpiBox('Total Scheduled', summary.totalScheduled, 14, [71, 85, 105])
+  const happenedClasses = summary.filteredClasses.filter(
+    (c) => c.status !== 'scheduled' && new Date(c.scheduled_at).getTime() <= Date.now()
+  )
+  const totalHappenedCount = happenedClasses.length
+
+  renderKpiBox('Total Classes', totalHappenedCount, 14, [71, 85, 105])
   renderKpiBox('Classes Attended', summary.attendedCount, 14 + boxWidth + 4, [16, 120, 70])
   renderKpiBox('Not Attended / Absent', summary.notAttendedCount, 14 + (boxWidth + 4) * 2, [220, 38, 38])
   renderKpiBox('Attendance Rate', `${summary.attendanceRate}%`, 14 + (boxWidth + 4) * 3, [37, 99, 235])
@@ -189,7 +194,7 @@ export function generateStudentAttendancePDF({
   }
 
   renderKpiBox2('Total Class Hours', summary.totalClassHoursFormatted || '0m', 14, [13, 148, 136])
-  renderKpiBox2('Completed Classes', `${summary.totalCompletedClasses} / ${summary.totalScheduled}`, 14 + boxWidth + 4, [16, 120, 70])
+  renderKpiBox2('Completed Classes', `${summary.totalCompletedClasses} / ${totalHappenedCount}`, 14 + boxWidth + 4, [16, 120, 70])
   renderKpiBox2(
     'Under 20m Threshold',
     summary.underThresholdCount > 0 ? `${summary.underThresholdCount} Short (<20m)` : '0 (All ≥ 20m)',
@@ -204,7 +209,7 @@ export function generateStudentAttendancePDF({
   doc.setFontSize(8)
   doc.setTextColor(71, 85, 105)
   doc.text(
-    `Breakdown:  Teacher Unavailable: ${summary.teacherUnavailableCount}  |  Student Unavailable: ${summary.studentUnavailableCount}  |  On Break: ${summary.breakCount}  |  Upcoming Scheduled: ${summary.scheduledUpcomingCount}`,
+    `Breakdown:  Teacher Unavailable: ${summary.teacherUnavailableCount}  |  Student Unavailable: ${summary.studentUnavailableCount}  |  On Break: ${summary.breakCount}`,
     14,
     subTextY
   )
@@ -219,8 +224,8 @@ export function generateStudentAttendancePDF({
     )
   }
 
-  // Attendance Records Table
-  const tableData = summary.filteredClasses.map((c, index) => {
+  // Attendance Records Table (only happened classes, excluding upcoming)
+  const tableData = happenedClasses.map((c, index) => {
     let statusText = c.statusLabel
     const durText = c.status === 'present' && c.duration_minutes
       ? (c.duration_minutes < 20 ? `${c.duration_minutes}m (<20m)` : `${c.duration_minutes}m`)
