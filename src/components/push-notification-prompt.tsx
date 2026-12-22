@@ -16,7 +16,7 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 export function PushNotificationPrompt() {
-  const [status, setStatus] = useState<'loading' | 'unsupported' | 'unconfigured' | 'prompt' | 'granted' | 'denied'>('loading')
+  const [status, setStatus] = useState<'loading' | 'unsupported' | 'ios-pwa-required' | 'unconfigured' | 'prompt' | 'granted' | 'denied'>('loading')
   const [isSubscribing, setIsSubscribing] = useState(false)
   const [dismissed, setDismissed] = useState(false)
 
@@ -28,6 +28,17 @@ export function PushNotificationPrompt() {
         !('serviceWorker' in navigator) ||
         !('PushManager' in window)
       ) {
+        const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent)
+        const isStandalone =
+          typeof window !== 'undefined' &&
+          (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true)
+        if (isIOS && !isStandalone) {
+          if (sessionStorage.getItem('alihsan_push_dismissed') === '1') {
+            setDismissed(true)
+          }
+          setStatus('ios-pwa-required')
+          return
+        }
         setStatus('unsupported')
         return
       }
@@ -122,6 +133,29 @@ export function PushNotificationPrompt() {
   }
 
   if (loadingOrHidden(status, dismissed)) return null
+
+  if (status === 'ios-pwa-required') {
+    return (
+      <div className="bg-blue-50 border border-blue-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 text-blue-900 font-medium">
+          <Bell className="h-4 w-4 text-blue-700 shrink-0" />
+          <span>
+            On iPhone/iPad: tap <strong>Share → Add to Home Screen</strong>, then open the app from your Home Screen to enable class reminder notifications.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setDismissed(true)
+            sessionStorage.setItem('alihsan_push_dismissed', '1')
+          }}
+          className="p-1 text-blue-700 hover:text-blue-950 cursor-pointer shrink-0"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    )
+  }
 
   if (status === 'denied') {
     return (

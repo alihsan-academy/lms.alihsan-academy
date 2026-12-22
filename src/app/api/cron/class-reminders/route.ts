@@ -73,8 +73,12 @@ async function runClassReminders(request: Request) {
       if (c.student_id) userIds.add(c.student_id)
     })
 
-    const [{ data: authUsersRes }, { data: teacherProfiles }, { data: studentProfiles }] = await Promise.all([
-      supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
+    const [authUserResults, { data: teacherProfiles }, { data: studentProfiles }] = await Promise.all([
+      Promise.all(
+        Array.from(userIds).map((uid) =>
+          supabaseAdmin.auth.admin.getUserById(uid).catch(() => ({ data: { user: null } }))
+        )
+      ),
       supabaseAdmin
         .from('teacher_profiles')
         .select('user_id, name, full_name')
@@ -86,8 +90,9 @@ async function runClassReminders(request: Request) {
     ])
 
     const userSubMap = new Map<string, { subs: any[]; meta: Record<string, any> }>()
-    for (const u of authUsersRes?.users || []) {
-      if (userIds.has(u.id)) {
+    for (const res of authUserResults) {
+      const u = res?.data?.user
+      if (u && userIds.has(u.id)) {
         const subs = Array.isArray(u.user_metadata?.push_subscriptions)
           ? u.user_metadata.push_subscriptions
           : []

@@ -98,12 +98,22 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification?.data?.url || '/';
+  const isSameOrigin =
+    targetUrl.startsWith('/') || targetUrl.startsWith(self.location.origin);
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    (async () => {
+      if (!isSameOrigin && self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+
+      const clientList = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
       for (const client of clientList) {
         if ('focus' in client) {
-          client.focus();
+          await client.focus();
           if (targetUrl && targetUrl !== '/' && 'navigate' in client) {
             return client.navigate(targetUrl);
           }
@@ -113,6 +123,6 @@ self.addEventListener('notificationclick', (event) => {
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
-    })
+    })()
   );
 });

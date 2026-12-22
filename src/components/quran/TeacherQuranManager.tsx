@@ -613,7 +613,11 @@ export function TeacherQuranManager({ students, teacherId, groups = [] }: Teache
                     min={1}
                     max={curSurahMeta.total_ayahs}
                     value={fromAyah}
-                    onChange={(e) => setFromAyah(Math.max(1, Number(e.target.value)))}
+                    onChange={(e) => {
+                      const nextFrom = Math.min(curSurahMeta.total_ayahs, Math.max(1, Number(e.target.value) || 1))
+                      setFromAyah(nextFrom)
+                      if (nextFrom > toAyah) setToAyah(nextFrom)
+                    }}
                     className="w-full h-11 px-3 text-sm rounded-xl bg-background border border-input focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
