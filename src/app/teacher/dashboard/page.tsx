@@ -2071,7 +2071,7 @@ export default function TeacherDashboard() {
 
           {activeTab === 'quran' && (
             <PageTransition key="quran" className="flex-1 min-h-0 flex flex-col">
-              <TeacherQuranManager students={students} teacherId={teacherId} />
+              <TeacherQuranManager students={students} teacherId={teacherId} groups={groups} />
             </PageTransition>
           )}
 

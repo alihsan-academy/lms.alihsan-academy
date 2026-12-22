@@ -22,7 +22,9 @@ import {
   AlertCircle,
   X,
   ChevronRight,
-  Filter
+  Filter,
+  User,
+  Users
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { QuranPlayer } from './QuranPlayer'
@@ -30,9 +32,10 @@ import { QuranPlayer } from './QuranPlayer'
 interface TeacherQuranManagerProps {
   students: any[]
   teacherId: string | null
+  groups?: any[]
 }
 
-export function TeacherQuranManager({ students, teacherId }: TeacherQuranManagerProps) {
+export function TeacherQuranManager({ students, teacherId, groups = [] }: TeacherQuranManagerProps) {
   // Assignments list state
   const [assignments, setAssignments] = useState<QuranAssignment[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
@@ -47,7 +50,9 @@ export function TeacherQuranManager({ students, teacherId }: TeacherQuranManager
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
 
   // Form State
+  const [assignTargetMode, setAssignTargetMode] = useState<'individual' | 'group'>('individual')
   const [targetStudentId, setTargetStudentId] = useState<string>('')
+  const [targetGroupId, setTargetGroupId] = useState<string>('')
   const [assignmentType, setAssignmentType] = useState<'hifz' | 'reading' | 'tajweed'>('hifz')
   const [selectedSurah, setSelectedSurah] = useState<number>(78) // Defaults to An-Naba
   const [fromAyah, setFromAyah] = useState<number>(1)
@@ -89,24 +94,37 @@ export function TeacherQuranManager({ students, teacherId }: TeacherQuranManager
     setToAyah(Math.min(10, surah?.total_ayahs || 7))
   }
 
+  // Resolve students in the selected group
+  const selectedGroupObj = groups.find((g) => g.id === targetGroupId)
+  const selectedGroupMembers = selectedGroupObj
+    ? students.filter(
+        (s) =>
+          selectedGroupObj.student_ids?.includes(s.id) ||
+          (s.user_id && selectedGroupObj.student_ids?.includes(s.user_id))
+      )
+    : []
+
   // Handle Create Assignment
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!targetStudentId) {
+
+    if (assignTargetMode === 'group') {
+      if (!targetGroupId || !selectedGroupObj) {
+        toast.error('Please select a group')
+        return
+      }
+      if (selectedGroupMembers.length === 0) {
+        toast.error('Selected group has no active students')
+        return
+      }
+    } else if (!targetStudentId) {
       toast.error('Please select a student')
       return
     }
 
-    const studentObj = students.find((s) => s.user_id === targetStudentId || s.id === targetStudentId)
-    const studentName = studentObj?.name || 'Student'
-    const className = studentObj?.class_name || studentObj?.year || null
-
     setIsSubmitting(true)
     try {
-      const payload = {
-        studentId: targetStudentId,
-        studentName,
-        className,
+      const basePayload = {
         assignmentType,
         surahNumber: selectedSurah,
         fromAyah,
@@ -115,6 +133,28 @@ export function TeacherQuranManager({ students, teacherId }: TeacherQuranManager
         targetRepeats,
         teacherNote,
         dueDate: dueDate || null
+      }
+
+      let payload: any
+      if (assignTargetMode === 'group') {
+        payload = {
+          ...basePayload,
+          students: selectedGroupMembers.map((s) => ({
+            studentId: s.user_id || s.id,
+            studentName: s.name || 'Student',
+            className: s.class_name || s.year || null
+          }))
+        }
+      } else {
+        const studentObj = students.find((s) => s.user_id === targetStudentId || s.id === targetStudentId)
+        const studentName = studentObj?.name || 'Student'
+        const className = studentObj?.class_name || studentObj?.year || null
+        payload = {
+          ...basePayload,
+          studentId: targetStudentId,
+          studentName,
+          className
+        }
       }
 
       const res = await fetch('/api/quran/assignments', {
@@ -126,7 +166,11 @@ export function TeacherQuranManager({ students, teacherId }: TeacherQuranManager
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to assign portion')
 
-      toast.success(`Portion assigned to ${studentName}!`)
+      if (assignTargetMode === 'group') {
+        toast.success(`Portion assigned to ${selectedGroupMembers.length} students in ${selectedGroupObj.name}!`)
+      } else {
+        toast.success(`Portion assigned to ${payload.studentName}!`)
+      }
       setShowAssignModal(false)
       // Reset note
       setTeacherNote('')
@@ -436,23 +480,87 @@ export function TeacherQuranManager({ students, teacherId }: TeacherQuranManager
             </div>
 
             <form onSubmit={handleCreateAssignment} className="space-y-4 text-xs sm:text-sm">
-              {/* Select Student */}
-              <div className="space-y-1.5">
-                <label className="font-semibold text-foreground">Student *</label>
-                <select
-                  required
-                  value={targetStudentId}
-                  onChange={(e) => setTargetStudentId(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-xl bg-background border border-input focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                >
-                  <option value="">Select a student...</option>
-                  {students.map((s) => (
-                    <option key={s.user_id || s.id} value={s.user_id || s.id}>
-                      {s.name} {s.class_name ? `— ${s.class_name}` : ''}
-                    </option>
-                  ))}
-                </select>
+              {/* Target Mode: Individual Student vs Group */}
+              <div className="space-y-2">
+                <label className="font-semibold text-foreground">Assign To *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAssignTargetMode('individual')}
+                    className={`min-h-[44px] p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                      assignTargetMode === 'individual'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted'
+                    }`}
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    Individual Student
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssignTargetMode('group')}
+                    className={`min-h-[44px] p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                      assignTargetMode === 'group'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Group / Batch
+                  </button>
+                </div>
               </div>
+
+              {/* Select Student or Group */}
+              {assignTargetMode === 'individual' ? (
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-foreground">Student *</label>
+                  <select
+                    required
+                    value={targetStudentId}
+                    onChange={(e) => setTargetStudentId(e.target.value)}
+                    className="w-full h-11 px-3 text-base sm:text-sm rounded-xl bg-background border border-input focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  >
+                    <option value="">Select a student...</option>
+                    {students.map((s) => (
+                      <option key={s.user_id || s.id} value={s.user_id || s.id}>
+                        {s.name} {s.class_name ? `— ${s.class_name}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-foreground">Group / Batch *</label>
+                  <select
+                    required
+                    value={targetGroupId}
+                    onChange={(e) => setTargetGroupId(e.target.value)}
+                    className="w-full h-11 px-3 text-base sm:text-sm rounded-xl bg-background border border-input focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  >
+                    <option value="">Select a group...</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} ({g.student_ids?.length || 0} students)
+                      </option>
+                    ))}
+                  </select>
+                  {groups.length === 0 ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      No groups created yet. Create a group in &quot;Groups / Batches&quot; first.
+                    </p>
+                  ) : selectedGroupObj ? (
+                    <p className="text-xs text-muted-foreground">
+                      Assigning to {selectedGroupMembers.length} member{selectedGroupMembers.length === 1 ? '' : 's'}:{' '}
+                      <span className="font-medium text-foreground">
+                        {selectedGroupMembers.length > 0
+                          ? selectedGroupMembers.map((m) => m.name).join(', ')
+                          : 'No active students found'}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              )}
 
               {/* Assignment Type */}
               <div className="grid grid-cols-2 gap-2">

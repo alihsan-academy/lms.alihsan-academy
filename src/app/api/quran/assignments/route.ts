@@ -115,6 +115,7 @@ export async function POST(request: Request) {
       studentId,
       studentName,
       className,
+      students: batchStudents,
       assignmentType = 'hifz',
       surahNumber,
       fromAyah,
@@ -125,7 +126,14 @@ export async function POST(request: Request) {
       dueDate
     } = body
 
-    if (!studentId || !surahNumber || !fromAyah || !toAyah) {
+    const targets: Array<{ studentId: string; studentName?: string; className?: string | null }> =
+      Array.isArray(batchStudents) && batchStudents.length > 0
+        ? batchStudents.filter((s: any) => s && s.studentId)
+        : studentId
+        ? [{ studentId, studentName, className }]
+        : []
+
+    if (targets.length === 0 || !surahNumber || !fromAyah || !toAyah) {
       return NextResponse.json({ error: 'Missing required assignment fields' }, { status: 400 })
     }
 
@@ -140,11 +148,11 @@ export async function POST(request: Request) {
       }, { status: 400 })
     }
 
-    const newAssignment = {
+    const rowsToInsert = targets.map((t) => ({
       teacher_id: user.id,
-      student_id: studentId,
-      student_name: studentName || 'Student',
-      class_name: className || null,
+      student_id: t.studentId,
+      student_name: t.studentName || 'Student',
+      class_name: t.className || null,
       assignment_type: assignmentType,
       surah_number: Number(surahNumber),
       surah_name_en: surahMeta.name_en,
@@ -157,13 +165,12 @@ export async function POST(request: Request) {
       due_date: dueDate ? new Date(dueDate).toISOString() : null,
       status: 'assigned',
       listened_count: 0
-    }
+    }))
 
     const { data, error } = await supabaseAdmin
       .from('quran_assignments')
-      .insert(newAssignment)
+      .insert(rowsToInsert)
       .select()
-      .single()
 
     if (error) {
       if (error.code === '42P01' || error.code === 'PGRST205' || error.message?.includes('not find')) {
@@ -176,7 +183,12 @@ export async function POST(request: Request) {
       throw error
     }
 
-    return NextResponse.json({ success: true, assignment: data })
+    return NextResponse.json({
+      success: true,
+      assignment: data?.[0] || null,
+      assignments: data || [],
+      count: data?.length || 0,
+    })
   } catch (error: any) {
     console.error('[Quran Assignments POST]', error)
     return NextResponse.json({ error: error.message || 'Failed to create assignment' }, { status: 500 })
