@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAdminClient } from '@/lib/supabase/admin'
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 
 export const dynamic = 'force-dynamic'
 
