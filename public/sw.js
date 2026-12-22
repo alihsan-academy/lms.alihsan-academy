@@ -61,3 +61,58 @@ self.addEventListener('fetch', (event) => {
       })
   );
 });
+
+// Web Push Notification handler (shows native OS notifications outside the app)
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+
+  let payload = {
+    title: 'Al-Ihsan Academy Class Reminder',
+    body: 'You have an upcoming class soon.',
+    url: '/',
+    tag: 'class-reminder',
+  };
+
+  try {
+    const parsed = event.data.json();
+    payload = { ...payload, ...parsed };
+  } catch {
+    payload.body = event.data.text() || payload.body;
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+      tag: payload.tag || 'class-reminder',
+      renotify: true,
+      requireInteraction: false,
+      data: {
+        url: payload.url || '/',
+      },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if (targetUrl && targetUrl !== '/' && 'navigate' in client) {
+            return client.navigate(targetUrl);
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});

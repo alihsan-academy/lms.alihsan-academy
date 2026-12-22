@@ -27,6 +27,7 @@ import TeacherProfilePage from '@/app/teacher/profile/page'
 import SyllabusBank from '@/components/syllabus-bank'
 import { TeacherQuranManager } from '@/components/quran/TeacherQuranManager'
 import HomeworkPanel from '@/components/homework-panel'
+import { PushNotificationPrompt } from '@/components/push-notification-prompt'
 import { PaginationControls } from '@/components/pagination-controls'
 
 type Tab = 'classes' | 'create' | 'groups' | 'stats' | 'profile' | 'syllabus' | 'quran' | 'homework'
@@ -1203,6 +1204,7 @@ export default function TeacherDashboard() {
         <AnimatePresence mode="wait">
           {activeTab === 'classes' && (
             <PageTransition key="classes" className="space-y-6">
+              <PushNotificationPrompt />
               <div className="bg-white p-5 rounded-2xl border-2 border-border shadow-sm flex flex-col md:flex-row md:items-center gap-4 justify-between">
                 <div>
                   <h3 className="font-black text-foreground text-xl">My Schedule</h3>

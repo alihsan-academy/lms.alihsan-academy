@@ -106,11 +106,13 @@ export async function POST(request: Request) {
           ? `${sessionTitle} (${groupName || 'Group Session'} - ${targetStudentIds.length} students)`
           : `${sessionTitle} (${studentRecords?.[0]?.name || 'Student'})`
 
-        const primaryStudentEmail = studentAuthProfiles?.[0]?.email || undefined
+        const allRealStudentEmails = (studentAuthProfiles || [])
+          .map((p: any) => String(p.email || '').trim().toLowerCase())
+          .filter((e: string) => e.includes('@') && !e.endsWith('@student.alihsanacademy.uk'))
 
         const meetResult = await createGoogleMeetRoom({
           teacherEmail: profile.email || user.email || '',
-          studentEmail: primaryStudentEmail,
+          studentEmails: allRealStudentEmails,
           studentName: isGroup ? (groupName || 'Group Class') : (studentRecords?.[0]?.name || 'Student'),
           summary: meetSummary,
           description: isGroup

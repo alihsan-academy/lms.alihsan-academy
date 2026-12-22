@@ -138,6 +138,9 @@ export async function PATCH(request: Request) {
         postponed_from: meta.postponed_from || cls.scheduled_at,
         postpone_reason: cleanReason,
         postponed_at: postponedAt,
+        reminded_60m: false,
+        reminded_30m: false,
+        reminded_10m: false,
       }
 
       const { error: updateErr } = await supabaseAdmin

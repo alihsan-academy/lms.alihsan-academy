@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import StudentProfilePage from '@/app/student/profile/page'
 import { StudentQuranSpace } from '@/components/quran/StudentQuranSpace'
 import HomeworkPanel from '@/components/homework-panel'
+import { PushNotificationPrompt } from '@/components/push-notification-prompt'
 import { PaginationControls } from '@/components/pagination-controls'
 
 export default function StudentDashboard() {
@@ -599,6 +600,7 @@ function HomeTab({ studentName, todayClasses, upcomingClasses, teachers, onRefre
 
   return (
     <div className="space-y-8">
+      <PushNotificationPrompt />
       {/* Daily Quote */}
       <AnimatedCard className="bg-gradient-to-br from-primary to-blue-600 border-none text-white p-6 md:p-8 flex flex-col items-center justify-center text-center mb-8 relative overflow-hidden">
         <Star className="h-24 w-24 fill-white/10 absolute -right-4 -top-4 opacity-50 rotate-45" />
