@@ -32,6 +32,21 @@ import { PaginationControls } from '@/components/pagination-controls'
 
 type Tab = 'classes' | 'create' | 'groups' | 'stats' | 'profile' | 'syllabus' | 'quran' | 'homework'
 
+function buildTeacherMeetUrl(meetLink: string, officialEmail?: string | null): string {
+  const email = (officialEmail || '').trim()
+  if (!meetLink || !email || !email.includes('@')) return meetLink
+  try {
+    const url = new URL(meetLink)
+    if (url.hostname === 'meet.google.com' || url.hostname.endsWith('.google.com')) {
+      url.searchParams.set('authuser', email)
+      return url.toString()
+    }
+  } catch {
+    // Fallback to raw meetLink if URL parsing fails
+  }
+  return meetLink
+}
+
 export default function TeacherDashboard() {
   const formatUKTime = (scheduledAt: string) => {
     return new Date(scheduledAt).toLocaleString('en-GB', {
@@ -1562,7 +1577,7 @@ export default function TeacherDashboard() {
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto mt-1">
                               {c.meet_link && c.status !== 'completed' && !isPastUnmarked && (
                                 <a
-                                  href={c.meet_link}
+                                  href={buildTeacherMeetUrl(c.meet_link, teacherEmail)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs sm:text-sm font-black bg-[#0D4A47] hover:bg-[#083836] text-white transition-all flex items-center justify-center gap-2 shadow-sm min-h-[40px] cursor-pointer"
