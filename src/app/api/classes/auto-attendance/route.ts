@@ -66,12 +66,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ updatedCount: 0, updatedClassIds: [] })
     }
 
-    // Batch-fetch teacher emails and names
+    // Batch-fetch teacher emails/names and student names
     const uniqueTeacherIds = Array.from(new Set(candidateClasses.map((c) => c.teacher_id).filter(Boolean)))
-    const [{ data: teacherProfiles }, { data: teacherDetails }] = await Promise.all([
+    const uniqueStudentIds = Array.from(new Set(candidateClasses.map((c) => c.student_id).filter(Boolean)))
+    const [{ data: teacherProfiles }, { data: teacherDetails }, { data: studentDetails }] = await Promise.all([
       supabaseAdmin.from('profiles').select('id, email').in('id', uniqueTeacherIds),
       supabaseAdmin.from('teacher_profiles').select('user_id, name, full_name').in('user_id', uniqueTeacherIds),
+      supabaseAdmin.from('student_profiles').select('user_id, name').in('user_id', uniqueStudentIds),
     ])
+
+    const studentNameMap = new Map<string, string>()
+    for (const s of studentDetails || []) {
+      if (s.user_id && s.name) {
+        studentNameMap.set(s.user_id, s.name)
+      }
+    }
 
     const teacherInfoMap = new Map<string, { email: string | null; name: string | null }>()
     for (const id of uniqueTeacherIds) {
@@ -88,9 +97,13 @@ export async function POST(request: Request) {
     const meetDetailsMap = new Map<string, MeetAttendanceDetails>()
 
     for (const link of uniqueMeetLinks) {
-      const sample = candidateClasses.find((c) => c.meet_link === link)
+      const matchingClasses = candidateClasses.filter((c) => c.meet_link === link)
+      const sample = matchingClasses[0]
       const tInfo = sample ? teacherInfoMap.get(sample.teacher_id) : undefined
-      const details = await getGoogleMeetAttendanceDetails(link, tInfo?.email, tInfo?.name)
+      const linkStudentNames = matchingClasses
+        .map((c) => studentNameMap.get(c.student_id))
+        .filter((n): n is string => Boolean(n))
+      const details = await getGoogleMeetAttendanceDetails(link, tInfo?.email, tInfo?.name, linkStudentNames)
       meetDetailsMap.set(link, details)
     }
 

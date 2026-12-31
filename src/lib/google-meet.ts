@@ -197,34 +197,134 @@ export interface MeetAttendanceDetails {
   participantNames: string[]
 }
 
+const GENERIC_NAME_TOKENS = new Set([
+  'teacher',
+  'admin',
+  'test',
+  'academy',
+  'alihsan',
+  'ihsan',
+  'abdul',
+  'mohammed',
+  'muhammad',
+  'mohammad',
+  'ahmed',
+  'ahmad',
+  'syed',
+  'sheikh',
+  'ustad',
+  'ustadh',
+  'hafiz',
+  'qari',
+])
+
+function normalizeNameTokens(name?: string | null): string[] {
+  if (!name) return []
+  return name
+    .toLowerCase()
+    .split(/\s+/)
+    .map((t) => t.replace(/[^a-z]/g, ''))
+    .filter((t) => t.length >= 3)
+}
+
+function countMatchingTokens(displayNameLower: string, displayTokens: string[], targetTokens: string[]): number {
+  let count = 0
+  for (const tok of targetTokens) {
+    if (displayTokens.includes(tok) || (tok.length >= 4 && displayNameLower.includes(tok))) {
+      count++
+    }
+  }
+  return count
+}
+
 function isTeacherParticipantName(
   displayName: string,
   teacherEmail?: string | null,
-  teacherName?: string | null
+  teacherName?: string | null,
+  studentNames?: string[]
 ): boolean {
   const dn = displayName.trim().toLowerCase()
   if (!dn) return false
   if (dn.includes('teacher of al ihsan') || dn.includes('al ihsan academy')) return true
 
+  const dnCompact = dn.replace(/[^a-z]/g, '')
+  const dnTokens = normalizeNameTokens(dn)
+
+  // Score against any known student names for this session so shared tokens (e.g. "Abdul") never misclassify a student as the teacher
+  let bestStudentScore = 0
+  let bestStudentTokenRatio = 0
+  if (Array.isArray(studentNames)) {
+    for (const sName of studentNames) {
+      const sTokens = normalizeNameTokens(sName)
+      if (sTokens.length === 0) continue
+      const sCompact = sName.toLowerCase().replace(/[^a-z]/g, '')
+      if (sCompact.length >= 5 && dnCompact === sCompact) {
+        return false
+      }
+      const matched = countMatchingTokens(dn, dnTokens, sTokens)
+      const ratio = matched / sTokens.length
+      if (matched > bestStudentScore || (matched === bestStudentScore && ratio > bestStudentTokenRatio)) {
+        bestStudentScore = matched
+        bestStudentTokenRatio = ratio
+      }
+    }
+  }
+
+  let teacherEmailMatched = false
   if (teacherEmail) {
-    const localPart = teacherEmail.split('@')[0]?.toLowerCase().replace(/[^a-z]/g, '') || ''
-    if (localPart.length >= 4 && dn.replace(/[^a-z]/g, '').includes(localPart)) {
+    const emailLocal = teacherEmail.split('@')[0]?.toLowerCase() || ''
+    const primaryLocal = emailLocal.split('.')[0]?.replace(/[^a-z]/g, '') || ''
+    const fullLocal = emailLocal.replace(/[^a-z]/g, '')
+    if (
+      (fullLocal.length >= 5 && dnCompact.includes(fullLocal)) ||
+      (primaryLocal.length >= 5 && dnCompact.includes(primaryLocal))
+    ) {
+      teacherEmailMatched = true
+    }
+  }
+
+  if (teacherEmailMatched && bestStudentScore === 0) {
+    return true
+  }
+
+  const teacherTokens = normalizeNameTokens(teacherName).filter(
+    (t) => t !== 'teacher' && t !== 'admin' && t !== 'test' && t !== 'academy'
+  )
+
+  if (teacherTokens.length > 0) {
+    const teacherCompact = teacherTokens.join('')
+    if (teacherCompact.length >= 5 && dnCompact === teacherCompact) {
+      return true
+    }
+
+    const teacherMatches = countMatchingTokens(dn, dnTokens, teacherTokens)
+    const nonGenericTeacherMatches = teacherTokens.filter(
+      (t) => !GENERIC_NAME_TOKENS.has(t) && (dnTokens.includes(t) || (t.length >= 4 && dn.includes(t)))
+    ).length
+
+    // If a student name matches at least as strongly as the teacher name, treat as student
+    if (bestStudentScore > 0 && bestStudentScore >= teacherMatches) {
+      return false
+    }
+
+    if (teacherTokens.length >= 2) {
+      // Require at least 2 matching tokens (or email match + 1 non-generic token)
+      if (teacherMatches >= 2 && nonGenericTeacherMatches >= 1) {
+        return true
+      }
+      if (teacherEmailMatched && nonGenericTeacherMatches >= 1) {
+        return true
+      }
+      return false
+    }
+
+    // Single-token teacher name: require exact/non-generic token match and no student match
+    if (teacherMatches === 1 && nonGenericTeacherMatches === 1 && bestStudentScore === 0) {
       return true
     }
   }
 
-  if (teacherName) {
-    const tokens = teacherName
-      .toLowerCase()
-      .split(/\s+/)
-      .map((t) => t.replace(/[^a-z]/g, ''))
-      .filter((t) => t.length >= 4 && t !== 'teacher' && t !== 'admin' && t !== 'test' && t !== 'academy')
-    if (tokens.some((tok) => dn.includes(tok))) {
-      return true
-    }
-  }
-
-  return false
+  return teacherEmailMatched && bestStudentScore === 0
 }
 
 type TimeInterval = [number, number]
@@ -274,7 +374,8 @@ function computeOverlapMs(a: TimeInterval[], b: TimeInterval[]): number {
 export async function getGoogleMeetAttendanceDetails(
   meetLink?: string | null,
   teacherEmail?: string | null,
-  teacherName?: string | null
+  teacherName?: string | null,
+  studentNames?: string[]
 ): Promise<MeetAttendanceDetails> {
   const empty: MeetAttendanceDetails = {
     durationMinutes: null,
@@ -362,7 +463,7 @@ export async function getGoogleMeetAttendanceDetails(
                   p.phoneUser?.displayName ||
                   ''
                 if (displayName) participantSet.add(displayName)
-                const isTeacher = isTeacherParticipantName(displayName, teacherEmail, teacherName)
+                const isTeacher = isTeacherParticipantName(displayName, teacherEmail, teacherName, studentNames)
                 if (isTeacher) teacherJoined = true
                 else studentJoined = true
 

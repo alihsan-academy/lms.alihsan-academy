@@ -88,15 +88,17 @@ export async function POST(request: Request) {
         resolvedStatus = status
       }
     } else if (classRecord.meet_link && !alreadyEvaluated) {
-      const [{ data: teacherProfile }, { data: teacherDetails }] = await Promise.all([
+      const [{ data: teacherProfile }, { data: teacherDetails }, { data: studentDetails }] = await Promise.all([
         supabaseAdmin.from('profiles').select('email').eq('id', classRecord.teacher_id).maybeSingle(),
         supabaseAdmin.from('teacher_profiles').select('name, full_name').eq('user_id', classRecord.teacher_id).maybeSingle(),
+        supabaseAdmin.from('student_profiles').select('name').eq('user_id', studentId).maybeSingle(),
       ])
 
       const sessionDetails = await getGoogleMeetAttendanceDetails(
         classRecord.meet_link,
         teacherProfile?.email || user.email,
-        teacherDetails?.name || teacherDetails?.full_name || null
+        teacherDetails?.name || teacherDetails?.full_name || null,
+        studentDetails?.name ? [studentDetails.name] : []
       )
 
       if (sessionDetails.durationMinutes !== null && sessionDetails.durationMinutes > 0) {
