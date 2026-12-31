@@ -375,7 +375,7 @@ export default function TeacherDashboard() {
   }
 
   const fetchStudentsList = async (tId: string) => {
-    const response = await fetch('/api/teacher/students')
+    const response = await fetch('/api/teacher/students', { cache: 'no-store' })
     const result = await response.json()
     if (response.ok && result.students) {
       if (result.teacher?.name) setTeacherName(result.teacher.name)
@@ -489,10 +489,22 @@ export default function TeacherDashboard() {
   }, [teacherId, selectedStudentId])
 
   useEffect(() => {
-    if (teacherId && activeTab === 'stats') {
+    if (!teacherId) return
+    if (activeTab === 'stats') {
       fetchAllTeacherData()
+    } else if (activeTab === 'create' || activeTab === 'classes' || activeTab === 'groups') {
+      fetchStudentsList(teacherId)
     }
   }, [teacherId, activeTab])
+
+  useEffect(() => {
+    if (!teacherId) return
+    const handleFocus = () => {
+      fetchStudentsList(teacherId)
+    }
+    window.addEventListener('focus', handleFocus)
+    return () => window.removeEventListener('focus', handleFocus)
+  }, [teacherId])
 
   async function fetchClasses(studentId: string, skipAutoSync = false) {
     if (!studentId) return
@@ -3260,7 +3272,7 @@ function CreateClassForm({
           <div className="space-y-1.5">
             <Label className="text-foreground font-bold text-xs">Select Student</Label>
             <StudentSelectDropdown
-              students={students}
+              students={students.filter((s) => s.enrolment_status !== 'stopped')}
               selectedStudentId={formData.studentId}
               onSelect={(id) => setFormData(prev => ({ ...prev, studentId: id }))}
             />
