@@ -170,18 +170,22 @@ export async function POST(request: Request) {
       if (updErr) continue
 
       const attStatus = outcome === 'present' ? 'present' : 'absent'
-      const { data: existingAtt } = await supabaseAdmin
+      const { data: existingAttRows } = await supabaseAdmin
         .from('attendance')
         .select('id')
         .eq('class_id', c.id)
-        .eq('student_id', c.student_id)
-        .maybeSingle()
+        .order('marked_at', { ascending: false })
 
-      if (existingAtt) {
+      if (existingAttRows && existingAttRows.length > 0) {
         await supabaseAdmin
           .from('attendance')
           .update({ status: attStatus, marked_at: nowIso })
-          .eq('id', existingAtt.id)
+          .eq('id', existingAttRows[0].id)
+
+        if (existingAttRows.length > 1) {
+          const extraIds = existingAttRows.slice(1).map((r: any) => r.id)
+          await supabaseAdmin.from('attendance').delete().in('id', extraIds)
+        }
       } else {
         await supabaseAdmin
           .from('attendance')

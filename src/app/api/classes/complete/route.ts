@@ -181,7 +181,7 @@ export async function POST(request: Request) {
           })
         }
 
-        const [{ error: clsUpdateErr }, { data: existingAttendance }] = await Promise.all([
+        const [{ error: clsUpdateErr }, { data: existingAttendanceRows }] = await Promise.all([
           supabaseAdmin
             .from('classes')
             .update({
@@ -193,21 +193,26 @@ export async function POST(request: Request) {
             .from('attendance')
             .select('id')
             .eq('class_id', target.id)
-            .maybeSingle(),
+            .order('marked_at', { ascending: false }),
         ])
 
         if (clsUpdateErr) throw clsUpdateErr
 
-        if (existingAttendance) {
+        if (existingAttendanceRows && existingAttendanceRows.length > 0) {
           const { error: attUpdateErr } = await supabaseAdmin
             .from('attendance')
             .update({
               status: targetDbStatus,
               marked_at: nowIso,
             })
-            .eq('id', existingAttendance.id)
+            .eq('id', existingAttendanceRows[0].id)
 
           if (attUpdateErr) throw attUpdateErr
+
+          if (existingAttendanceRows.length > 1) {
+            const extraIds = existingAttendanceRows.slice(1).map((r: any) => r.id)
+            await supabaseAdmin.from('attendance').delete().in('id', extraIds)
+          }
         } else {
           const { error: attendanceError } = await supabaseAdmin
             .from('attendance')
